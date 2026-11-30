@@ -36,14 +36,16 @@ export default function ReportsScreen() {
         
         try {
             setCarregando(true);
-            const q = query(collection(db, 'gastos_variaveis'), where('familyId', '==', familyData.id));
-            const snapshot = await getDocs(q);
+            const qGastos = query(collection(db, 'gastos_variaveis'), where('familyId', '==', familyData.id));
+            const qEntradas = query(collection(db, 'entradas'), where('familyId', '==', familyData.id));
+            const [snapGastos, snapEntradas] = await Promise.all([
+                getDocs(qGastos),
+                getDocs(qEntradas).catch(() => ({ docs: [] })),
+            ]);
             
-            const gastos = snapshot.docs.map(doc => doc.data());
+            const gastos = snapGastos.docs.map(doc => doc.data());
+            const todasEntradas = snapEntradas.docs.map(doc => doc.data());
             const despesasFixas = familyData.despesasFixas || [];
-            const membros = familyData.membros || [];
-            
-            const rendaTotalMensal = membros.reduce((soma, m) => soma + (Number(m.renda) || 0), 0);
             
             // Agrupar por mês
             const anoAtual = new Date().getFullYear();
@@ -51,6 +53,10 @@ export default function ReportsScreen() {
                 const mesNum = i + 1;
                 const chaveMes = `${anoAtual}-${mesNum.toString().padStart(2, '0')}`;
                 
+                // Entradas deste mês
+                const entradasMes = todasEntradas.filter(e => e.mesReferencia === chaveMes);
+                const totalEntradasMes = calcularGastoTotal(entradasMes);
+
                 // Variáveis deste mês
                 const variaveisMes = gastos.filter(g => g.mesReferencia === chaveMes);
                 const totalVariavel = calcularGastoTotal(variaveisMes);
@@ -59,13 +65,13 @@ export default function ReportsScreen() {
                 const totalFixasPagas = calcularTotalFixasPagas(despesasFixas, chaveMes);
                 
                 const totalGasto = totalVariavel + totalFixasPagas;
-                const saldo = rendaTotalMensal - totalGasto;
-                const taxaPoupanca = rendaTotalMensal > 0 ? (saldo / rendaTotalMensal) * 100 : 0;
+                const saldo = totalEntradasMes - totalGasto;
+                const taxaPoupanca = totalEntradasMes > 0 ? (saldo / totalEntradasMes) * 100 : 0;
                 
                 return {
                     mes: mesesLabels[i],
                     chaveMes,
-                    renda: rendaTotalMensal,
+                    renda: totalEntradasMes,
                     variavel: totalVariavel,
                     fixa: totalFixasPagas,
                     totalGasto,
@@ -76,7 +82,7 @@ export default function ReportsScreen() {
             
             const currentMonthIndex = new Date().getMonth();
             const mesesFiltrados = mesesAgrupados.filter((m, i) => {
-                return m.variavel > 0 || m.fixa > 0 || i === currentMonthIndex;
+                return m.variavel > 0 || m.fixa > 0 || m.renda > 0 || i === currentMonthIndex;
             });
             
             setDadosMensais(mesesFiltrados);
@@ -91,7 +97,7 @@ export default function ReportsScreen() {
     const gerarCSV = async () => {
         if (dadosMensais.length === 0) return;
         
-        let csvContent = "Mês,Renda,Despesas Fixas,Despesas Variáveis,Total Gasto,Saldo,Taxa de Poupança (%)\n";
+        let csvContent = "Mês,Entradas,Despesas Fixas,Despesas Variáveis,Total Gasto,Saldo,Taxa de Poupança (%)\n";
         dadosMensais.forEach(row => {
             csvContent += `${row.mes},${row.renda.toFixed(2)},${row.fixa.toFixed(2)},${row.variavel.toFixed(2)},${row.totalGasto.toFixed(2)},${row.saldo.toFixed(2)},${row.taxaPoupanca.toFixed(2)}\n`;
         });
@@ -143,7 +149,7 @@ export default function ReportsScreen() {
                 <table>
                     <tr>
                         <th>Mês</th>
-                        <th>Renda</th>
+                        <th>Entradas</th>
                         <th>Fixas</th>
                         <th>Variáveis</th>
                         <th>Total Gasto</th>

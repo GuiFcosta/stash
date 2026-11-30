@@ -584,4 +584,42 @@ export const styles = StyleSheet.create({
         fontFamily: 'SpaceGrotesk_700Bold',
         letterSpacing: 0.8,
     },
+    tipoToggleRow: {
+        flexDirection: 'row',
+        gap: 8,
+        marginBottom: 16,
+    },
+    tipoToggleBtn: {
+        flex: 1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+        paddingVertical: 11,
+        borderRadius: 2,
+        borderWidth: 1.5,
+    },
+    tipoToggleBtnText: {
+        fontSize: 12,
+        fontFamily: 'SpaceGrotesk_700Bold',
+        letterSpacing: 0.5,
+    },
+    filtroTipoRow: {
+        flexDirection: 'row',
+        gap: 8,
+    },
+    filtroTipoBtn: {
+        flex: 1,
+        paddingVertical: 8,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: 2,
+        borderWidth: 1.5,
+    },
+    filtroTipoBtnText: {
+        fontSize: 11,
+        fontFamily: 'SpaceGrotesk_700Bold',
+        textTransform: 'uppercase',
+        letterSpacing: 0.4,
+    },
 });

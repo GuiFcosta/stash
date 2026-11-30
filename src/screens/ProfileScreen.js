@@ -33,13 +33,10 @@ export default function ProfileScreen() {
     } = useAuth();
 
     // Editar Perfil (Nome e Foto)
+    const [modalLogoutVisivel, setModalLogoutVisivel] = useState(false);
     const [modalPerfilVisivel, setModalPerfilVisivel] = useState(false);
     const [nomeInput, setNomeInput] = useState('');
     const [fotoInput, setFotoInput] = useState('');
-
-    // Renda Pessoal
-    const [minhaRenda, setMinhaRenda] = useState('0');
-    const [modalRendaVisivel, setModalRendaVisivel] = useState(false);
 
     // Gestão de Família
     const [modalFamiliaVisivel, setModalFamiliaVisivel] = useState(false);
@@ -86,9 +83,6 @@ export default function ProfileScreen() {
     const [atualizando, setAtualizando] = useState(false);
 
     useEffect(() => {
-        if (currentMember) {
-            setMinhaRenda(String(currentMember.renda || 0));
-        }
         if (familyData) {
             setEditNomeFamilia(familyData.nome || '');
         }
@@ -100,35 +94,6 @@ export default function ProfileScreen() {
         setAtualizando(true);
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         setTimeout(() => setAtualizando(false), 1000);
-    };
-
-    // 1. GUARDAR RENDA PESSOAL
-    const guardarMinhaRenda = async () => {
-        if (!familyData || !user) return;
-        try {
-            const rendaNum = converterEmNumero(minhaRenda);
-            if (!Number.isFinite(rendaNum) || rendaNum < 0) {
-                toast.warning("Indica um rendimento válido.", "Valor Inválido");
-                return;
-            }
-
-            const membrosAtualizados = (familyData.membros || []).map(m => {
-                if (m.uid === user.uid) {
-                    return { ...m, renda: rendaNum };
-                }
-                return m;
-            });
-
-            await updateDoc(doc(db, 'familias', familyData.id), {
-                membros: membrosAtualizados
-            });
-
-            setModalRendaVisivel(false);
-            toast.success("Rendimento atualizado com sucesso!", "Rendimento Guardado");
-            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        } catch (error) {
-            toast.error("Erro ao guardar o teu rendimento.", "Erro");
-        }
     };
 
     // 2. DESPESAS FIXAS
@@ -451,13 +416,6 @@ export default function ProfileScreen() {
                 </Text>
                 <View style={[styles.menuGroup, { backgroundColor: colors.cardBg, borderColor: colors.border }]}>
                     <MenuItem
-                        icone="wallet-outline"
-                        titulo="O teu Rendimento Mensal"
-                        subtitulo={`${minhaRenda} € / mês`}
-                        corIcone={colors.success}
-                        acao={() => setModalRendaVisivel(true)}
-                    />
-                    <MenuItem
                         icone="home-outline"
                         titulo="Despesas Mensais"
                         subtitulo={`${totalContasFixas} contas registadas`}
@@ -542,16 +500,7 @@ export default function ProfileScreen() {
                         titulo="Terminar Sessão"
                         subtitulo="Sair da conta no Stash"
                         corIcone={colors.danger}
-                        acao={() => {
-                            Alert.alert(
-                                "Terminar Sessão",
-                                "Tens a certeza que desejas sair da tua conta?",
-                                [
-                                    { text: "Cancelar", style: "cancel" },
-                                    { text: "Sair", style: "destructive", onPress: logout }
-                                ]
-                            );
-                        }}
+                        acao={() => setModalLogoutVisivel(true)}
                     />
                 </View>
             </ScrollView>
@@ -630,7 +579,7 @@ export default function ProfileScreen() {
                                                 {membro.nome} {eProprio ? '(Tu)' : ''}
                                             </Text>
                                             <Text style={[styles.membroSub, { color: colors.textLight }]}>
-                                                {membro.email} • Renda: {membro.renda || 0}€
+                                                {membro.email}
                                             </Text>
                                         </View>
                                         <View style={{ alignItems: 'flex-end', gap: 4 }}>
@@ -712,29 +661,6 @@ export default function ProfileScreen() {
                         />
                         <TouchableOpacity style={[styles.btnGuardar, { backgroundColor: colors.primary }]} onPress={handleJuntarPorCodigo}>
                             <Text style={styles.btnGuardarTexto}>Juntar ao Grupo</Text>
-                        </TouchableOpacity>
-                    </View>
-                </KeyboardAvoidingView>
-            </Modal>
-
-            {/* 3. MODAL DE EDIÇÃO DE RENDA PESSOAL */}
-            <Modal animationType="fade" transparent={true} visible={modalRendaVisivel} onRequestClose={() => setModalRendaVisivel(false)}>
-                <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalFundo}>
-                    <View style={[styles.modalContent, { backgroundColor: colors.modalContent }]}>
-                        <View style={styles.modalHeader}>
-                            <Text style={[styles.modalTitle, { color: colors.textDark, fontFamily: 'SpaceGrotesk_700Bold' }]}>O teu Rendimento (€)</Text>
-                            <TouchableOpacity onPress={() => setModalRendaVisivel(false)}>
-                                <Ionicons name="close" size={28} color={colors.textLight} />
-                            </TouchableOpacity>
-                        </View>
-                        <TextInput
-                            style={[styles.inputNormal, { backgroundColor: colors.inputBg, color: colors.textDark, fontSize: 20, textAlign: 'center' }]}
-                            keyboardType="decimal-pad"
-                            value={minhaRenda}
-                            onChangeText={setMinhaRenda}
-                        />
-                        <TouchableOpacity style={[styles.btnGuardar, { backgroundColor: colors.primary }]} onPress={guardarMinhaRenda}>
-                            <Text style={styles.btnGuardarTexto}>Atualizar Valor</Text>
                         </TouchableOpacity>
                     </View>
                 </KeyboardAvoidingView>
@@ -970,6 +896,91 @@ export default function ProfileScreen() {
                         </TouchableOpacity>
                     </View>
                 </KeyboardAvoidingView>
+            </Modal>
+
+
+            {/* MODAL DE CONFIRMAÇÃO DE LOGOUT */}
+            <Modal
+                animationType="fade"
+                transparent={true}
+                visible={modalLogoutVisivel}
+                onRequestClose={() => setModalLogoutVisivel(false)}
+            >
+                <TouchableOpacity
+                    style={styles.modalFundo}
+                    activeOpacity={1}
+                    onPress={() => setModalLogoutVisivel(false)}
+                >
+                    <View
+                        style={[
+                            styles.modalContent,
+                            {
+                                backgroundColor: colors.modalContent || colors.cardBg,
+                                borderColor: colors.border,
+                                padding: 24,
+                                width: '90%',
+                                maxWidth: 380,
+                            }
+                        ]}
+                    >
+                        <View style={{ alignItems: 'center', marginBottom: 16 }}>
+                            <View style={{
+                                width: 52,
+                                height: 52,
+                                borderRadius: 26,
+                                backgroundColor: '#FEE2E2',
+                                justifyContent: 'center',
+                                alignItems: 'center',
+                                marginBottom: 12
+                            }}>
+                                <Ionicons name="log-out-outline" size={28} color={colors.danger} />
+                            </View>
+                            <Text style={{ fontFamily: 'SpaceGrotesk_700Bold', fontSize: 18, color: colors.textDark, textAlign: 'center' }}>
+                                TERMINAR SESSÃO
+                            </Text>
+                            <Text style={{ fontFamily: 'SpaceGrotesk_400Regular', fontSize: 14, color: colors.textLight, textAlign: 'center', marginTop: 6 }}>
+                                Tens a certeza que desejas sair da tua conta no Stash?
+                            </Text>
+                        </View>
+
+                        <TouchableOpacity
+                            style={{
+                                backgroundColor: colors.danger,
+                                borderColor: colors.border,
+                                borderWidth: 1.5,
+                                paddingVertical: 14,
+                                borderRadius: 4,
+                                alignItems: 'center',
+                                marginBottom: 10,
+                            }}
+                            activeOpacity={0.8}
+                            onPress={async () => {
+                                setModalLogoutVisivel(false);
+                                await logout();
+                            }}
+                        >
+                            <Text style={{ fontFamily: 'SpaceGrotesk_700Bold', fontSize: 13, color: '#FFFFFF', textTransform: 'uppercase' }}>
+                                Sim, Terminar Sessão
+                            </Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            style={{
+                                backgroundColor: colors.inputBg,
+                                borderColor: colors.border,
+                                borderWidth: 1,
+                                paddingVertical: 12,
+                                borderRadius: 4,
+                                alignItems: 'center',
+                            }}
+                            onPress={() => setModalLogoutVisivel(false)}
+                        >
+                            <Text style={{ fontFamily: 'SpaceGrotesk_600SemiBold', fontSize: 12, color: colors.textDark, textTransform: 'uppercase' }}>
+                                Cancelar
+                            </Text>
+                        </TouchableOpacity>
+                    </View>
+                </TouchableOpacity>
             </Modal>
 
         </SafeAreaView>

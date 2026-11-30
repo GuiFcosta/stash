@@ -30,6 +30,7 @@ export default function SummaryScreen() {
 
     const [expandidoId, setExpandidoId] = useState(null);
     const [gastosVariaveis, setGastosVariaveis] = useState([]);
+    const [entradas, setEntradas] = useState([]);
     const [carregando, setCarregando] = useState(true);
     const [atualizando, setAtualizando] = useState(false);
 
@@ -46,6 +47,12 @@ export default function SummaryScreen() {
             where('familyId', '==', familyId),
             where('mesReferencia', '==', chaveMesSelecionado),
         );
+        const entradasDoMes = query(
+            collection(db, 'entradas'),
+            where('familyId', '==', familyId),
+            where('mesReferencia', '==', chaveMesSelecionado),
+        );
+
         const unsubGastos = onSnapshot(gastosDoMes, (snapshot) => {
             const listaGastos = snapshot.docs.map(documento => ({
                 id: documento.id,
@@ -58,8 +65,20 @@ export default function SummaryScreen() {
             setCarregando(false);
         });
 
+        const unsubEntradas = onSnapshot(entradasDoMes, (snapshot) => {
+            const listaEntradas = snapshot.docs.map(documento => ({
+                id: documento.id,
+                ...documento.data(),
+                tipo: 'entrada',
+            }));
+            setEntradas(listaEntradas);
+        }, (err) => {
+            console.error("Erro ao carregar entradas no resumo:", err);
+        });
+
         return () => {
             unsubGastos();
+            unsubEntradas();
         };
     }, [chaveMesSelecionado, familyId]);
 
@@ -76,7 +95,7 @@ export default function SummaryScreen() {
     };
 
     // 1. CÁLCULO GERAL DO AGREGADO FAMILIAR (VARIÁVEIS + FIXAS PAGAS)
-    const rendaTotalCasal = membros.reduce((soma, m) => soma + (Number(m.renda) || 0), 0);
+    const rendaTotalCasal = calcularGastoTotal(entradas);
     const totalFixasPagasCasal = calcularTotalFixasPagas(despesasFixas, chaveMesSelecionado);
     const totalVariavelCasal = calcularGastoTotal(gastosVariaveis.filter(item => (Number(item.valor) || 0) > 0));
     const totalGastoCasal = totalVariavelCasal + totalFixasPagasCasal;
@@ -134,7 +153,7 @@ export default function SummaryScreen() {
 
                     <View style={styles.resumoStatsGrid}>
                         <View style={[styles.statCell, { backgroundColor: colors.background, borderColor: colors.borderSubtle || colors.border }]}>
-                            <Text style={[styles.statCellLabel, { color: colors.textLight }]}>RENDIMENTO</Text>
+                            <Text style={[styles.statCellLabel, { color: colors.textLight }]}>ENTRADAS</Text>
                             <Text style={[styles.statCellValue, { color: '#059669' }]}>{rendaTotalCasal.toFixed(2)} €</Text>
                         </View>
                         <View style={[styles.statCell, { backgroundColor: colors.background, borderColor: colors.borderSubtle || colors.border }]}>
@@ -153,7 +172,7 @@ export default function SummaryScreen() {
                         ]} />
                     </View>
                     <Text style={[styles.pctCasalTexto, { color: colors.textMuted }]}>
-                        {pctGastaCasal.toFixed(1)}% do rendimento consumido em gastos globais
+                        {pctGastaCasal.toFixed(1)}% das entradas consumidas em gastos globais
                     </Text>
                 </View>
 
@@ -175,7 +194,8 @@ export default function SummaryScreen() {
                             QUOTA POR MEMBRO ({membros.length})
                         </Text>
                         {membros.map((membro) => {
-                            const rendaPessoa = Number(membro.renda) || 0;
+                            const entradasPessoa = entradas.filter(item => item.quem === membro.nome || item.quemUid === membro.uid);
+                            const rendaPessoa = calcularGastoTotal(entradasPessoa);
                             const gastosPessoaVariaveis = gastosVariaveis.filter(item => item.quem === membro.nome || item.quemUid === membro.uid);
                             const totalVariavelPessoa = calcularGastoTotal(gastosPessoaVariaveis.filter(item => (Number(item.valor) || 0) > 0));
 
@@ -215,7 +235,7 @@ export default function SummaryScreen() {
                                                         <Ionicons name={estaExpandido ? "chevron-up" : "chevron-down"} size={16} color={colors.textDark} style={{ marginLeft: 6 }} />
                                                     </View>
                                                     <Text style={[styles.rendaText, { color: '#059669' }]}>
-                                                        Rendimento: {rendaPessoa.toFixed(2)} €
+                                                        Entradas: +{rendaPessoa.toFixed(2)} €
                                                     </Text>
                                                 </View>
                                             </View>
@@ -224,7 +244,7 @@ export default function SummaryScreen() {
                                                     -{totalGastoPessoa.toFixed(2)} €
                                                 </Text>
                                                 <Text style={[styles.percentagemText, { color: colors.textLight }]}>
-                                                    {percentagemGasta}% da renda
+                                                    {percentagemGasta}% das entradas
                                                 </Text>
                                             </View>
                                         </View>
@@ -278,14 +298,19 @@ export default function SummaryScreen() {
                                                 />
                                             ))}
 
+                                            {/* Lista de Entradas da Pessoa */}
+                                            {entradasPessoa.map((entrada) => (
+                                                <ExpenseCard key={`entrada_${entrada.id}`} expense={entrada} />
+                                            ))}
+
                                             {/* Lista de Gastos Variáveis */}
                                             {gastosPessoaVariaveis.length > 0 ? (
                                                 gastosPessoaVariaveis.map((expense) => (
                                                     <ExpenseCard key={expense.id} expense={expense} />
                                                 ))
-                                            ) : fixasPagasPessoa.length === 0 ? (
+                                            ) : (fixasPagasPessoa.length === 0 && entradasPessoa.length === 0) ? (
                                                 <Text style={[styles.semGastos, { color: colors.textLight }]}>
-                                                    Nenhum gasto registado ainda este mês.
+                                                    Nenhum movimento registado ainda este mês.
                                                 </Text>
                                             ) : null}
                                         </View>

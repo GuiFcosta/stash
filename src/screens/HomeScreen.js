@@ -8,7 +8,7 @@ import EmptyState from '../components/EmptyState';
 import { SkeletonExpenseCard, SkeletonHeader } from '../components/SkeletonLoader';
 import ExpenseCard from '../components/ExpenseCard';
 import CategoryDonutChart from '../components/CategoryDonutChart';
-import { CATEGORIAS_DE_GASTO, obterMetaCategoria } from '../constants/Categories';
+import { CATEGORIAS_DE_GASTO, CATEGORIAS_DE_ENTRADA, obterMetaCategoria } from '../constants/Categories';
 import { collection, query, where, getDocs, orderBy, limit } from 'firebase/firestore';
 import { db } from '../services/Firebase';
 import { alterarMes, chaveDoMes, inicioDoMes, rotuloDoMes } from '../utils/Month';
@@ -18,13 +18,15 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { hexToRgba } from '../utils/Colors';
 import { useExpenses } from '../hooks/useExpenses';
+import { useIncomes } from '../hooks/useIncomes';
 import { useFixedExpenses } from '../hooks/useFixedExpenses';
 import {
     calcularGastoTotal,
     calcularTotalFixasPagas,
     agruparGastosPorCategoria,
     despesaFixaFoiPagaNoMes,
-    obterQuemPagouFixoNoMes
+    obterQuemPagouFixoNoMes,
+    obterTimestamp
 } from '../utils/Calculations';
 import { formatarMoeda } from '../utils/Formatters';
 import { styles } from "./styles/HomeScreenStyles";
@@ -40,6 +42,7 @@ export default function HomeScreen() {
     const [saldoOculto, setSaldoOculto] = useState(false);
 
     const [modalVisivel, setModalVisivel] = useState(false);
+    const [tipoMovimentoModal, setTipoMovimentoModal] = useState('despesa');
     const [novoValor, setNovoValor] = useState('');
     const [novaLoja, setNovaLoja] = useState('');
     const [novaCategoria, setNovaCategoria] = useState(CATEGORIAS_DE_GASTO[0]);
@@ -51,6 +54,7 @@ export default function HomeScreen() {
 
     // Estados para Pesquisa e Filtros
     const [textoPesquisa, setTextoPesquisa] = useState('');
+    const [filtroTipo, setFiltroTipo] = useState('Todos');
     const [filtroPessoa, setFiltroPessoa] = useState('Todos');
 
     const familyId = familyData?.id;
@@ -66,11 +70,19 @@ export default function HomeScreen() {
         eliminarGasto
     } = useExpenses(familyId, mesSelecionado);
 
+    const {
+        entradas,
+        carregando: carregandoEntradas,
+        adicionarEntrada,
+        editarEntrada,
+        eliminarEntrada
+    } = useIncomes(familyId, mesSelecionado);
+
     const { alternarPagamentoFixo } = useFixedExpenses(familyId, despesasEssenciais);
 
-    const carregando = carregandoExpenses;
+    const carregando = carregandoExpenses || carregandoEntradas;
 
-    const totalRenda = membrosFamilia.reduce((soma, m) => soma + (Number(m.renda) || 0), 0);
+    const totalEntradas = calcularGastoTotal(entradas);
 
     useEffect(() => {
         if (userProfile?.nome) {
@@ -83,24 +95,40 @@ export default function HomeScreen() {
         let ativo = true;
 
         const procurarMesAnterior = async () => {
-            const consulta = query(
+            const mesAtualChave = chaveDoMes(mesSelecionado);
+            const consultaGastos = query(
                 collection(db, 'gastos_variaveis'),
                 where('familyId', '==', familyId),
-                where('mesReferencia', '<', chaveDoMes(mesSelecionado)),
+                where('mesReferencia', '<', mesAtualChave),
+                orderBy('mesReferencia', 'desc'),
+                limit(1),
+            );
+            const consultaEntradas = query(
+                collection(db, 'entradas'),
+                where('familyId', '==', familyId),
+                where('mesReferencia', '<', mesAtualChave),
                 orderBy('mesReferencia', 'desc'),
                 limit(1),
             );
 
             try {
-                const resultado = await getDocs(consulta);
+                const [resGastos, resEntradas] = await Promise.all([
+                    getDocs(consultaGastos).catch(() => ({ empty: true, docs: [] })),
+                    getDocs(consultaEntradas).catch(() => ({ empty: true, docs: [] })),
+                ]);
                 if (!ativo) return;
 
-                if (resultado.empty) {
+                const candidatos = [];
+                if (!resGastos.empty) candidatos.push(resGastos.docs[0].data().mesReferencia);
+                if (!resEntradas.empty) candidatos.push(resEntradas.docs[0].data().mesReferencia);
+
+                if (candidatos.length === 0) {
                     setMesAnteriorDisponivel(null);
                     return;
                 }
 
-                const [ano, mes] = resultado.docs[0].data().mesReferencia.split('-').map(Number);
+                candidatos.sort((a, b) => b.localeCompare(a));
+                const [ano, mes] = candidatos[0].split('-').map(Number);
                 setMesAnteriorDisponivel(new Date(ano, mes - 1, 1));
             } catch (error) {
                 if (ativo) setMesAnteriorDisponivel(null);
@@ -125,19 +153,31 @@ export default function HomeScreen() {
     const totalEssenciais = calcularTotalFixasPagas(despesasEssenciais, chaveMesSelecionado);
     const totalVariaveis = calcularGastoTotal(gastosVariaveis);
     const totalConsumido = totalEssenciais + totalVariaveis;
-    const saldoDisponivel = totalRenda - totalConsumido;
-    const pctConsumida = totalRenda > 0 ? Math.min(Math.max((totalConsumido / totalRenda) * 100, 0), 100) : 0;
+    const saldoDisponivel = totalEntradas - totalConsumido;
+    const pctConsumida = totalEntradas > 0 ? Math.min(Math.max((totalConsumido / totalEntradas) * 100, 0), 100) : 0;
     const podeAvancarMes = mesSelecionado < inicioDoMes(new Date());
 
     const despesasFixasPagasNoMes = despesasEssenciais.filter(despesaFoiPagaNoMes);
     const gastosPorCategoria = agruparGastosPorCategoria(gastosVariaveis, despesasFixasPagasNoMes);
 
-    const gastosFiltrados = gastosVariaveis.filter((gasto) => {
+    const movimentosUnificados = [
+        ...gastosVariaveis.map(g => ({ ...g, tipo: 'despesa' })),
+        ...entradas.map(e => ({ ...e, tipo: 'entrada' })),
+    ].sort((a, b) => obterTimestamp(b) - obterTimestamp(a));
+
+    const movimentosBaseTipo = movimentosUnificados.filter((item) => {
+        if (filtroTipo === 'Despesas') return item.tipo === 'despesa';
+        if (filtroTipo === 'Entradas') return item.tipo === 'entrada';
+        return true;
+    });
+
+    const movimentosFiltrados = movimentosBaseTipo.filter((item) => {
         const termo = textoPesquisa.trim().toLowerCase();
+        const titulo = (item.descricao || item.loja || '').toLowerCase();
         const bateTexto = !termo ||
-            gasto.loja?.toLowerCase().includes(termo) ||
-            gasto.categoria?.toLowerCase().includes(termo);
-        const batePessoa = filtroPessoa === 'Todos' || gasto.quem === filtroPessoa;
+            titulo.includes(termo) ||
+            item.categoria?.toLowerCase().includes(termo);
+        const batePessoa = filtroPessoa === 'Todos' || item.quem === filtroPessoa;
         return bateTexto && batePessoa;
     });
 
@@ -152,17 +192,25 @@ export default function HomeScreen() {
         );
     };
 
-    const abrirModalNovoGasto = () => {
+    const abrirModalNovoMovimento = (tipoInicial = 'despesa') => {
         if (!eMesAtual) return;
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
         setGastoEmEdicao(null);
+        setTipoMovimentoModal(tipoInicial);
         setNovaLoja('');
         setNovoValor('');
-        setNovaCategoria(CATEGORIAS_DE_GASTO[0]);
+        setNovaCategoria(tipoInicial === 'entrada' ? CATEGORIAS_DE_ENTRADA[0] : CATEGORIAS_DE_GASTO[0]);
         setModalVisivel(true);
     };
 
-    const guardarGasto = async () => {
+    const alternarTipoNoModal = (novoTipo) => {
+        if (tipoMovimentoModal === novoTipo) return;
+        Haptics.selectionAsync();
+        setTipoMovimentoModal(novoTipo);
+        setNovaCategoria(novoTipo === 'entrada' ? CATEGORIAS_DE_ENTRADA[0] : CATEGORIAS_DE_GASTO[0]);
+    };
+
+    const guardarMovimento = async () => {
         if (!novoValor || !novaLoja || !novaCategoria) {
             toast.warning("Por favor, preenche todos os campos!", "Campos em Falta");
             return;
@@ -180,32 +228,59 @@ export default function HomeScreen() {
             const mesStr = String(dataAtual.getMonth() + 1).padStart(2, '0');
 
             const membroObj = membrosFamilia.find(m => m.nome === quemGastou);
+            const eEntrada = tipoMovimentoModal === 'entrada';
 
-            const dadosGasto = {
-                familyId: familyId,
-                loja: novaLoja,
-                valor: valorFormatado,
-                data: gastoEmEdicao?.data || `${diaStr}/${mesStr}`,
-                quem: quemGastou,
-                quemUid: membroObj?.uid || user?.uid || '',
-                categoria: novaCategoria,
-                mesReferencia: gastoEmEdicao?.mesReferencia || chaveDoMes(mesSelecionado),
-                timestamp: gastoEmEdicao?.timestamp || Date.now(),
-            };
+            if (eEntrada) {
+                const dadosEntrada = {
+                    familyId: familyId,
+                    descricao: novaLoja.trim(),
+                    valor: valorFormatado,
+                    data: gastoEmEdicao?.data || `${diaStr}/${mesStr}`,
+                    quem: quemGastou,
+                    quemUid: membroObj?.uid || user?.uid || '',
+                    categoria: novaCategoria,
+                    mesReferencia: gastoEmEdicao?.mesReferencia || chaveDoMes(mesSelecionado),
+                    timestamp: gastoEmEdicao?.timestamp || Date.now(),
+                };
 
-            if (gastoEmEdicao) {
-                await editarGasto(gastoEmEdicao.id, dadosGasto);
-                toast.success(`Despesa em ${novaLoja} atualizada.`, "Atualizado");
+                if (gastoEmEdicao) {
+                    await editarEntrada(gastoEmEdicao.id, dadosEntrada);
+                    toast.success(`Entrada "${novaLoja.trim()}" atualizada.`, "Atualizado");
+                } else {
+                    await adicionarEntrada(dadosEntrada);
+                    toast.success(`Entrada de +${valorFormatado.toFixed(2)} € registada.`, "Entrada Registada");
+                }
             } else {
-                await adicionarGasto(dadosGasto);
-                toast.success(`Despesa de ${valorFormatado.toFixed(2)} € registada.`, "Despesa Registada");
+                const dadosGasto = {
+                    familyId: familyId,
+                    loja: novaLoja.trim(),
+                    valor: valorFormatado,
+                    data: gastoEmEdicao?.data || `${diaStr}/${mesStr}`,
+                    quem: quemGastou,
+                    quemUid: membroObj?.uid || user?.uid || '',
+                    categoria: novaCategoria,
+                    mesReferencia: gastoEmEdicao?.mesReferencia || chaveDoMes(mesSelecionado),
+                    timestamp: gastoEmEdicao?.timestamp || Date.now(),
+                };
+
+                if (gastoEmEdicao) {
+                    await editarGasto(gastoEmEdicao.id, dadosGasto);
+                    toast.success(`Despesa em ${novaLoja.trim()} atualizada.`, "Atualizado");
+                } else {
+                    await adicionarGasto(dadosGasto);
+                    toast.success(`Despesa de ${valorFormatado.toFixed(2)} € registada.`, "Despesa Registada");
+                }
             }
 
-            setNovaLoja(''); setNovoValor(''); setNovaCategoria(CATEGORIAS_DE_GASTO[0]); setQuemGastou(userProfile?.nome || 'Eu');
-            setGastoEmEdicao(null); setModalVisivel(false);
+            setNovaLoja('');
+            setNovoValor('');
+            setNovaCategoria(CATEGORIAS_DE_GASTO[0]);
+            setQuemGastou(userProfile?.nome || 'Eu');
+            setGastoEmEdicao(null);
+            setModalVisivel(false);
 
         } catch (error) {
-            toast.error("Ocorreu um erro ao guardar a despesa.", "Erro");
+            toast.error("Ocorreu um erro ao guardar o movimento.", "Erro");
         }
     };
 
@@ -297,7 +372,7 @@ export default function HomeScreen() {
                     <TouchableOpacity
                         activeOpacity={0.85}
                         disabled={!eMesAtual}
-                        onPress={abrirModalNovoGasto}
+                        onPress={() => abrirModalNovoMovimento('despesa')}
                         style={[
                             styles.quickActionBanner,
                             {
@@ -319,7 +394,7 @@ export default function HomeScreen() {
 
                         <View style={styles.quickActionBtn}>
                             <Ionicons name="add" size={16} color="#FFFFFF" />
-                            <Text style={styles.quickActionBtnText}>NOVA DESPESA</Text>
+                            <Text style={styles.quickActionBtnText}>NOVO MOVIMENTO</Text>
                         </View>
                     </TouchableOpacity>
 
@@ -367,7 +442,7 @@ export default function HomeScreen() {
                                     {saldoOculto ? '••••••••' : `${saldoDisponivel.toFixed(2)} €`}
                                 </Text>
                                 <Text style={[styles.saldoSubMeta, { color: colors.textLight }]}>
-                                    de {totalRenda.toFixed(0)} € previstos
+                                    de {totalEntradas.toFixed(0)} € recebidos
                                 </Text>
                             </View>
 
@@ -403,26 +478,30 @@ export default function HomeScreen() {
 
                             {/* Grid de 2 Mini-Cards Bento */}
                             <View style={styles.bentoMiniRow}>
-                                <View style={[
-                                    styles.bentoMiniCard,
-                                    {
-                                        backgroundColor: colors.background,
-                                        borderColor: colors.borderSubtle || colors.border,
-                                    }
-                                ]}>
+                                <TouchableOpacity
+                                    activeOpacity={0.75}
+                                    onPress={() => eMesAtual ? abrirModalNovoMovimento('entrada') : setFiltroTipo('Entradas')}
+                                    style={[
+                                        styles.bentoMiniCard,
+                                        {
+                                            backgroundColor: colors.background,
+                                            borderColor: colors.borderSubtle || colors.border,
+                                        }
+                                    ]}
+                                >
                                     <View style={styles.bentoMiniHeader}>
                                         <Text style={[styles.bentoMiniLabel, { color: colors.textLight }]}>
-                                            RENDIMENTO
+                                            ENTRADAS
                                         </Text>
-                                        <Ionicons name="arrow-up" size={14} color="#059669" />
+                                        <Ionicons name={eMesAtual ? "add-circle-outline" : "arrow-up"} size={15} color="#059669" />
                                     </View>
-                                    <Text style={[styles.bentoMiniValue, { color: colors.textDark }]}>
-                                        +{totalRenda.toFixed(2)} €
+                                    <Text style={[styles.bentoMiniValue, { color: '#059669' }]}>
+                                        +{totalEntradas.toFixed(2)} €
                                     </Text>
                                     <Text style={[styles.bentoMiniFoot, { color: '#059669' }]}>
-                                        {membrosFamilia.length} {membrosFamilia.length === 1 ? 'membro' : 'membros'}
+                                        {entradas.length} {entradas.length === 1 ? 'entrada' : 'entradas'}{eMesAtual ? ' • Tocar p/ +' : ''}
                                     </Text>
-                                </View>
+                                </TouchableOpacity>
 
                                 <View style={[
                                     styles.bentoMiniCard,
@@ -625,10 +704,10 @@ export default function HomeScreen() {
                     <View style={styles.gastosHeaderRow}>
                         <View>
                             <Text style={[styles.sectionTitle, { color: colors.textDark, marginBottom: 2 }]}>
-                                GASTOS RECENTES
+                                MOVIMENTOS RECENTES
                             </Text>
                             <Text style={[styles.graficoSubtitle, { color: colors.textLight }]}>
-                                Movimentos combinados da família
+                                Entradas e despesas combinadas da família
                             </Text>
                         </View>
                     </View>
@@ -651,12 +730,47 @@ export default function HomeScreen() {
                             )}
                         </View>
 
+                        {/* Filtro de Tipo: Todos / Despesas / Entradas */}
+                        <View style={styles.filtroTipoRow}>
+                            {[
+                                { label: 'Todos', count: movimentosUnificados.length },
+                                { label: 'Despesas', count: gastosVariaveis.length },
+                                { label: 'Entradas', count: entradas.length },
+                            ].map((tab) => {
+                                const ativo = filtroTipo === tab.label;
+                                const corAtivo = tab.label === 'Entradas' ? '#059669' : colors.primary;
+                                return (
+                                    <TouchableOpacity
+                                        key={tab.label}
+                                        style={[
+                                            styles.filtroTipoBtn,
+                                            {
+                                                backgroundColor: ativo ? corAtivo : colors.cardBg,
+                                                borderColor: ativo ? corAtivo : colors.border,
+                                            }
+                                        ]}
+                                        onPress={() => {
+                                            Haptics.selectionAsync();
+                                            setFiltroTipo(tab.label);
+                                        }}
+                                    >
+                                        <Text style={[
+                                            styles.filtroTipoBtnText,
+                                            { color: ativo ? '#FFFFFF' : colors.textDark }
+                                        ]}>
+                                            {tab.label} ({tab.count})
+                                        </Text>
+                                    </TouchableOpacity>
+                                );
+                            })}
+                        </View>
+
                         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
                             {listaFiltrosPessoa.map((pessoa) => {
                                 const ativo = filtroPessoa === pessoa;
                                 const contagem = pessoa === 'Todos'
-                                    ? gastosVariaveis.length
-                                    : gastosVariaveis.filter(g => g.quem === pessoa).length;
+                                    ? movimentosBaseTipo.length
+                                    : movimentosBaseTipo.filter(g => g.quem === pessoa).length;
 
                                 return (
                                     <TouchableOpacity
@@ -691,28 +805,28 @@ export default function HomeScreen() {
                             <SkeletonExpenseCard />
                             <SkeletonExpenseCard />
                         </View>
-                    ) : gastosVariaveis.length === 0 ? (
+                    ) : movimentosUnificados.length === 0 ? (
                         <EmptyState
-                            title="Sem gastos registados"
-                            subtitle="Usa o botão Nova Despesa para adicionar a primeira compra deste mês."
-                            icon="cart-outline"
+                            title="Sem movimentos registados"
+                            subtitle="Usa o botão Novo Movimento para adicionar a primeira entrada ou despesa deste mês."
+                            icon="swap-vertical-outline"
                         />
-                    ) : gastosFiltrados.length === 0 ? (
+                    ) : movimentosFiltrados.length === 0 ? (
                         <View style={[styles.semResultadosBox, { backgroundColor: colors.cardBg, borderColor: colors.border }]}>
                             <Ionicons name="filter-outline" size={32} color={colors.textDisabled} />
                             <Text style={[styles.semResultadosTexto, { color: colors.textLight }]}>
-                                Nenhum gasto encontrado para os filtros aplicados.
+                                Nenhum movimento encontrado para os filtros aplicados.
                             </Text>
                             <TouchableOpacity
                                 style={[styles.btnLimparFiltros, { backgroundColor: colors.primary }]}
-                                onPress={() => { setTextoPesquisa(''); setFiltroPessoa('Todos'); }}
+                                onPress={() => { setTextoPesquisa(''); setFiltroTipo('Todos'); setFiltroPessoa('Todos'); }}
                             >
                                 <Text style={[styles.txtLimparFiltros, { color: '#FFFFFF' }]}>LIMPAR FILTROS</Text>
                             </TouchableOpacity>
                         </View>
                     ) : (
-                        gastosFiltrados.map((item) => (
-                            <ExpenseCard key={item.id} expense={item} onTouch={gerirGasto} />
+                        movimentosFiltrados.map((item) => (
+                            <ExpenseCard key={`${item.tipo}_${item.id}`} expense={item} onTouch={gerirGasto} />
                         ))
                     )}
                 </View>
@@ -730,7 +844,7 @@ export default function HomeScreen() {
                     !eMesAtual && styles.fabDesativado
                 ]}
                 activeOpacity={0.85}
-                onPress={abrirModalNovoGasto}
+                onPress={() => abrirModalNovoMovimento('despesa')}
             >
                 <Ionicons name="add" size={30} color="#FFFFFF" />
             </TouchableOpacity>
@@ -763,10 +877,10 @@ export default function HomeScreen() {
                         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
                             <View style={{ flex: 1, marginRight: 8 }}>
                                 <Text style={{ fontFamily: 'SpaceGrotesk_700Bold', fontSize: 18, color: colors.textDark }} numberOfLines={1}>
-                                    {gastoSelecionadoAcoes?.loja}
+                                    {gastoSelecionadoAcoes?.descricao || gastoSelecionadoAcoes?.loja}
                                 </Text>
                                 <Text style={{ fontFamily: 'SpaceGrotesk_500Medium', fontSize: 13, color: colors.textLight, marginTop: 4 }}>
-                                    {gastoSelecionadoAcoes?.categoria} • {Math.abs(gastoSelecionadoAcoes?.valor || 0).toFixed(2)} € • {gastoSelecionadoAcoes?.quem}
+                                    {gastoSelecionadoAcoes?.categoria} • {gastoSelecionadoAcoes?.tipo === 'entrada' ? '+' : '-'}{Math.abs(gastoSelecionadoAcoes?.valor || 0).toFixed(2)} € • {gastoSelecionadoAcoes?.quem}
                                 </Text>
                             </View>
                             <TouchableOpacity onPress={() => setGastoSelecionadoAcoes(null)} style={{ padding: 4 }}>
@@ -790,19 +904,22 @@ export default function HomeScreen() {
                             }}
                             activeOpacity={0.8}
                             onPress={() => {
-                                const despesa = gastoSelecionadoAcoes;
+                                const item = gastoSelecionadoAcoes;
+                                const eEntrada = item.tipo === 'entrada';
+                                const listaCats = eEntrada ? CATEGORIAS_DE_ENTRADA : CATEGORIAS_DE_GASTO;
                                 setGastoSelecionadoAcoes(null);
-                                setNovoValor(despesa.valor.toString().replace('.', ','));
-                                setNovaLoja(despesa.loja);
-                                setNovaCategoria(CATEGORIAS_DE_GASTO.includes(despesa.categoria) ? despesa.categoria : 'Outros');
-                                setQuemGastou(despesa.quem);
-                                setGastoEmEdicao(despesa);
+                                setTipoMovimentoModal(eEntrada ? 'entrada' : 'despesa');
+                                setNovoValor(item.valor.toString().replace('.', ','));
+                                setNovaLoja(item.descricao || item.loja || '');
+                                setNovaCategoria(listaCats.includes(item.categoria) ? item.categoria : 'Outros');
+                                setQuemGastou(item.quem);
+                                setGastoEmEdicao(item);
                                 setModalVisivel(true);
                             }}
                         >
                             <Ionicons name="create-outline" size={20} color={colors.textDark} />
                             <Text style={{ fontFamily: 'SpaceGrotesk_700Bold', fontSize: 13, color: colors.textDark, textTransform: 'uppercase' }}>
-                                Editar Despesa
+                                {gastoSelecionadoAcoes?.tipo === 'entrada' ? 'Editar Entrada' : 'Editar Despesa'}
                             </Text>
                         </TouchableOpacity>
 
@@ -822,19 +939,26 @@ export default function HomeScreen() {
                             }}
                             activeOpacity={0.8}
                             onPress={async () => {
-                                const despesa = gastoSelecionadoAcoes;
+                                const item = gastoSelecionadoAcoes;
+                                const eEntrada = item.tipo === 'entrada';
+                                const tituloItem = item.descricao || item.loja;
                                 setGastoSelecionadoAcoes(null);
                                 try {
-                                    await eliminarGasto(despesa.id);
-                                    toast.info(`Despesa em ${despesa.loja} apagada.`, "Despesa Removida");
+                                    if (eEntrada) {
+                                        await eliminarEntrada(item.id);
+                                        toast.info(`Entrada "${tituloItem}" apagada.`, "Entrada Removida");
+                                    } else {
+                                        await eliminarGasto(item.id);
+                                        toast.info(`Despesa em ${tituloItem} apagada.`, "Despesa Removida");
+                                    }
                                 } catch (error) {
-                                    toast.error("Não foi possível apagar a despesa.", "Erro");
+                                    toast.error("Não foi possível apagar o movimento.", "Erro");
                                 }
                             }}
                         >
                             <Ionicons name="trash-outline" size={20} color="#EF4444" />
                             <Text style={{ fontFamily: 'SpaceGrotesk_700Bold', fontSize: 13, color: '#EF4444', textTransform: 'uppercase' }}>
-                                Eliminar Despesa
+                                {gastoSelecionadoAcoes?.tipo === 'entrada' ? 'Eliminar Entrada' : 'Eliminar Despesa'}
                             </Text>
                         </TouchableOpacity>
 
@@ -861,7 +985,9 @@ export default function HomeScreen() {
                     <View style={[styles.modalContent, { backgroundColor: colors.modalContent, borderColor: colors.border, maxHeight: '90%' }]}>
                         <View style={[styles.modalHeader, { borderBottomColor: colors.borderSubtle || colors.border }]}>
                             <Text style={[styles.modalTitle, { color: colors.textDark }]}>
-                                {gastoEmEdicao ? "EDITAR GASTO" : "ADICIONAR GASTO"}
+                                {gastoEmEdicao
+                                    ? (tipoMovimentoModal === 'entrada' ? "EDITAR ENTRADA" : "EDITAR DESPESA")
+                                    : (tipoMovimentoModal === 'entrada' ? "ADICIONAR ENTRADA" : "ADICIONAR DESPESA")}
                             </Text>
                             <TouchableOpacity onPress={() => setModalVisivel(false)}>
                                 <Ionicons name="close" size={26} color={colors.textDark} />
@@ -869,8 +995,66 @@ export default function HomeScreen() {
                         </View>
 
                         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 20 }}>
+                            {!gastoEmEdicao && (
+                                <View style={styles.tipoToggleRow}>
+                                    <TouchableOpacity
+                                        activeOpacity={0.8}
+                                        style={[
+                                            styles.tipoToggleBtn,
+                                            {
+                                                backgroundColor: tipoMovimentoModal === 'despesa' ? colors.primary : colors.inputBg,
+                                                borderColor: tipoMovimentoModal === 'despesa' ? colors.primary : colors.border,
+                                            }
+                                        ]}
+                                        onPress={() => alternarTipoNoModal('despesa')}
+                                    >
+                                        <Ionicons
+                                            name="remove-circle-outline"
+                                            size={16}
+                                            color={tipoMovimentoModal === 'despesa' ? '#FFFFFF' : colors.textDark}
+                                        />
+                                        <Text style={[
+                                            styles.tipoToggleBtnText,
+                                            { color: tipoMovimentoModal === 'despesa' ? '#FFFFFF' : colors.textDark }
+                                        ]}>
+                                            DESPESA
+                                        </Text>
+                                    </TouchableOpacity>
+
+                                    <TouchableOpacity
+                                        activeOpacity={0.8}
+                                        style={[
+                                            styles.tipoToggleBtn,
+                                            {
+                                                backgroundColor: tipoMovimentoModal === 'entrada' ? '#059669' : colors.inputBg,
+                                                borderColor: tipoMovimentoModal === 'entrada' ? '#059669' : colors.border,
+                                            }
+                                        ]}
+                                        onPress={() => alternarTipoNoModal('entrada')}
+                                    >
+                                        <Ionicons
+                                            name="add-circle-outline"
+                                            size={16}
+                                            color={tipoMovimentoModal === 'entrada' ? '#FFFFFF' : colors.textDark}
+                                        />
+                                        <Text style={[
+                                            styles.tipoToggleBtnText,
+                                            { color: tipoMovimentoModal === 'entrada' ? '#FFFFFF' : colors.textDark }
+                                        ]}>
+                                            ENTRADA
+                                        </Text>
+                                    </TouchableOpacity>
+                                </View>
+                            )}
+
                             <TextInput
-                                style={[styles.inputGrande, { color: colors.textDark, borderBottomColor: colors.border }]}
+                                style={[
+                                    styles.inputGrande,
+                                    {
+                                        color: tipoMovimentoModal === 'entrada' ? '#059669' : colors.textDark,
+                                        borderBottomColor: tipoMovimentoModal === 'entrada' ? '#059669' : colors.border,
+                                    }
+                                ]}
                                 placeholder="0,00 €"
                                 placeholderTextColor={colors.textDisabled}
                                 keyboardType="decimal-pad"
@@ -879,10 +1063,12 @@ export default function HomeScreen() {
                                 autoFocus={true}
                             />
 
-                            <Text style={[styles.labelPessoa, { color: colors.textMuted }]}>DESCRIÇÃO / LOJA</Text>
+                            <Text style={[styles.labelPessoa, { color: colors.textMuted }]}>
+                                {tipoMovimentoModal === 'entrada' ? 'ORIGEM / DESCRIÇÃO' : 'DESCRIÇÃO / LOJA'}
+                            </Text>
                             <TextInput
                                 style={[styles.inputNormal, { backgroundColor: colors.inputBg, color: colors.textDark, borderColor: colors.border }]}
-                                placeholder="Onde foi a compra? (Ex: Continente)"
+                                placeholder={tipoMovimentoModal === 'entrada' ? 'Ex: Salário, Venda Vinted, Bónus' : 'Onde foi a compra? (Ex: Continente)'}
                                 placeholderTextColor={colors.textDisabled}
                                 value={novaLoja}
                                 onChangeText={setNovaLoja}
@@ -890,7 +1076,7 @@ export default function HomeScreen() {
 
                             <Text style={[styles.labelPessoa, { color: colors.textMuted }]}>CATEGORIA</Text>
                             <View style={styles.categoriasGrid}>
-                                {CATEGORIAS_DE_GASTO.map((categoria) => {
+                                {(tipoMovimentoModal === 'entrada' ? CATEGORIAS_DE_ENTRADA : CATEGORIAS_DE_GASTO).map((categoria) => {
                                     const selecionada = novaCategoria === categoria;
                                     const meta = obterMetaCategoria(categoria);
                                     return (
@@ -924,7 +1110,9 @@ export default function HomeScreen() {
                                 })}
                             </View>
 
-                            <Text style={[styles.labelPessoa, { color: colors.textMuted }]}>QUEM GASTOU?</Text>
+                            <Text style={[styles.labelPessoa, { color: colors.textMuted }]}>
+                                {tipoMovimentoModal === 'entrada' ? 'QUEM RECEBEU?' : 'QUEM GASTOU?'}
+                            </Text>
                             <View style={styles.quemContainer}>
                                 {nomesMembros.map((nomeMembro) => {
                                     const eSelecionado = quemGastou === nomeMembro;
@@ -956,9 +1144,11 @@ export default function HomeScreen() {
 
                             <TouchableOpacity
                                 style={[styles.btnGuardar, { backgroundColor: '#10B981', borderColor: colors.border }]}
-                                onPress={guardarGasto}
+                                onPress={guardarMovimento}
                             >
-                                <Text style={styles.btnGuardarTexto}>GUARDAR MOVIMENTO</Text>
+                                <Text style={styles.btnGuardarTexto}>
+                                    {tipoMovimentoModal === 'entrada' ? 'GUARDAR ENTRADA' : 'GUARDAR DESPESA'}
+                                </Text>
                             </TouchableOpacity>
                         </ScrollView>
                     </View>

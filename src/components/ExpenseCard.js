@@ -9,17 +9,22 @@ import { styles } from './styles/ExpenseCardStyles';
 export default function ExpenseCard({ expense, onTouch }) {
     const { colors, isDarkMode } = useTheme();
 
-    const ePoupanca = expense.categoria === 'Poupança';
-    const eResgate = expense.valor < 0;
+    const eEntrada = expense.tipo === 'entrada';
+    const ePoupanca = !eEntrada && expense.categoria === 'Poupança';
+    const eResgate = !eEntrada && expense.valor < 0;
     const metaCat = obterMetaCategoria(expense.categoria);
 
-    const iconeNome = eResgate
-        ? 'cash-outline'
-        : ePoupanca
-            ? 'wallet-outline'
-            : metaCat.icone;
+    const titulo = expense.descricao || expense.loja || (eEntrada ? 'Entrada' : 'Despesa');
 
-    const iconeCor = eResgate
+    const iconeNome = eEntrada
+        ? metaCat.icone
+        : eResgate
+            ? 'cash-outline'
+            : ePoupanca
+                ? 'wallet-outline'
+                : metaCat.icone;
+
+    const iconeCor = (eEntrada || eResgate)
         ? colors.success
         : ePoupanca
             ? colors.primaryLight
@@ -27,8 +32,8 @@ export default function ExpenseCard({ expense, onTouch }) {
                 ? colors.textDark
                 : metaCat.cor;
 
-    const iconeFundo = eResgate
-        ? colors.iconRefundBg
+    const iconeFundo = (eEntrada || eResgate)
+        ? (colors.iconRefundBg || '#D1FAE5')
         : ePoupanca
             ? colors.iconSavingsBg
             : isDarkMode
@@ -44,7 +49,12 @@ export default function ExpenseCard({ expense, onTouch }) {
                     borderColor: colors.border,
                 },
                 ePoupanca && { borderColor: colors.savingsBorder, backgroundColor: colors.savingsBg },
-                eResgate && { borderColor: colors.refundBorder, backgroundColor: colors.refundBg }
+                eResgate && { borderColor: colors.refundBorder, backgroundColor: colors.refundBg },
+                eEntrada && {
+                    borderLeftWidth: 4,
+                    borderLeftColor: colors.success,
+                    backgroundColor: isDarkMode ? colors.cardBg : (colors.refundBg || '#F0FDF4'),
+                },
             ]}
             activeOpacity={0.75}
             disabled={!onTouch}
@@ -54,7 +64,7 @@ export default function ExpenseCard({ expense, onTouch }) {
                 styles.iconContainer,
                 {
                     backgroundColor: iconeFundo,
-                    borderColor: isDarkMode ? colors.border : metaCat.borda,
+                    borderColor: eEntrada ? colors.success : (isDarkMode ? colors.border : metaCat.borda),
                 }
             ]}>
                 <Ionicons
@@ -66,7 +76,7 @@ export default function ExpenseCard({ expense, onTouch }) {
 
             <View style={styles.info}>
                 <Text style={[styles.loja, { color: colors.textDark }]} numberOfLines={1}>
-                    {expense.loja}
+                    {titulo}
                 </Text>
                 <View style={styles.metaRow}>
                     <View style={[
@@ -94,12 +104,15 @@ export default function ExpenseCard({ expense, onTouch }) {
                     styles.valor,
                     { color: colors.textDark },
                     ePoupanca && { color: colors.primaryLight },
-                    eResgate && { color: colors.success }
+                    (eResgate || eEntrada) && { color: colors.success }
                 ]}>
-                    {eResgate ? '+' : '-'}{Math.abs(expense.valor).toFixed(2)} €
+                    {(eResgate || eEntrada) ? '+' : '-'}{Math.abs(expense.valor).toFixed(2)} €
                 </Text>
-                <Text style={[styles.metodoLabel, { color: colors.textDisabled }]}>
-                    {eResgate ? 'RESGATE' : ePoupanca ? 'META' : 'REGISTADO'}
+                <Text style={[
+                    styles.metodoLabel,
+                    { color: eEntrada ? colors.success : colors.textDisabled }
+                ]}>
+                    {eEntrada ? 'ENTRADA' : eResgate ? 'RESGATE' : ePoupanca ? 'META' : 'REGISTADO'}
                 </Text>
             </View>
         </TouchableOpacity>

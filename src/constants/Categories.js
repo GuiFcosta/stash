@@ -13,7 +13,18 @@ export const CATEGORIAS_DE_GASTO = [
     'Outros',
 ];
 
+export const CATEGORIAS_DE_ENTRADA = [
+    'Salário',
+    'Extra',
+    'Vendas',
+    'Reembolso',
+    'Investimentos',
+    'Presente',
+    'Outros',
+];
+
 export const CATEGORIA_META = {
+    // Despesas
     Mercado: {
         icone: 'basket-outline',
         cor: '#047857',
@@ -91,6 +102,44 @@ export const CATEGORIA_META = {
         cor: '#047857',
         fundo: '#ECFDF5',
         borda: '#6EE7B7',
+    },
+
+    // Entradas / Receitas
+    Salário: {
+        icone: 'briefcase-outline',
+        cor: '#047857',
+        fundo: '#D1FAE5',
+        borda: '#6EE7B7',
+    },
+    Extra: {
+        icone: 'flash-outline',
+        cor: '#059669',
+        fundo: '#ECFDF5',
+        borda: '#A7F3D0',
+    },
+    Vendas: {
+        icone: 'pricetag-outline',
+        cor: '#0D9488',
+        fundo: '#CCFBF1',
+        borda: '#99F6E4',
+    },
+    Reembolso: {
+        icone: 'return-down-back-outline',
+        cor: '#0284C7',
+        fundo: '#E0F2FE',
+        borda: '#BAE6FD',
+    },
+    Investimentos: {
+        icone: 'trending-up-outline',
+        cor: '#15803D',
+        fundo: '#DCFCE7',
+        borda: '#86EFAC',
+    },
+    Presente: {
+        icone: 'gift-outline',
+        cor: '#047857',
+        fundo: '#D1FAE5',
+        borda: '#A7F3D0',
     },
 };
 
