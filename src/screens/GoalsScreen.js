@@ -19,6 +19,7 @@ export default function GoalsScreen() {
     const toast = useToast();
 
     const [objetivoSelecionado, setObjetivoSelecionado] = useState(null);
+    const [objetivoSelecionadoAcoes, setObjetivoSelecionadoAcoes] = useState(null);
 
     const [modalCriarVisivel, setModalCriarVisivel] = useState(false);
     const [novoTitulo, setNovoTitulo] = useState('');
@@ -168,27 +169,7 @@ export default function GoalsScreen() {
 
     const gerirObjetivo = (objetivo) => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        Alert.alert(
-            "Gerir Objetivo", // Mantem consistência com título original/novo
-            `O que desejas fazer com "${objetivo.titulo}"?`,
-            [
-                { text: "Cancelar", style: "cancel" },
-                { text: "Editar Info", onPress: () => abrirEdicao(objetivo) },
-                { text: "Movimentar Dinheiro", onPress: () => { setObjetivoSelecionado(objetivo); setModalMovimentoVisivel(true); } },
-                {
-                    text: "Apagar Meta",
-                    style: "destructive",
-                    onPress: async () => {
-                        try {
-                            await excluirObjetivo(objetivo.id);
-                            toast.info(`Meta "${objetivo.titulo}" apagada.`, "Meta Removida");
-                        } catch (error) {
-                            toast.error("Erro ao apagar a meta.", "Erro");
-                        }
-                    }
-                }
-            ]
-        );
+        setObjetivoSelecionadoAcoes(objetivo);
     };
 
     const renderGoalCard = (objetivo, individual = false) => {
@@ -534,6 +515,149 @@ export default function GoalsScreen() {
                     </View>
                 </KeyboardAvoidingView>
             </Modal>
+        
+            {/* MODAL DE AÇÕES DA META */}
+            <Modal
+                animationType="fade"
+                transparent={true}
+                visible={!!objetivoSelecionadoAcoes}
+                onRequestClose={() => setObjetivoSelecionadoAcoes(null)}
+            >
+                <TouchableOpacity
+                    style={styles.modalFundo}
+                    activeOpacity={1}
+                    onPress={() => setObjetivoSelecionadoAcoes(null)}
+                >
+                    <View
+                        style={[
+                            styles.modalContent,
+                            {
+                                backgroundColor: colors.modalContent || colors.cardBg,
+                                borderColor: colors.border,
+                                padding: 20,
+                                width: '90%',
+                                maxWidth: 380,
+                            }
+                        ]}
+                    >
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                            <View style={{ flex: 1, marginRight: 8 }}>
+                                <Text style={{ fontFamily: 'SpaceGrotesk_700Bold', fontSize: 18, color: colors.textDark }} numberOfLines={1}>
+                                    {objetivoSelecionadoAcoes?.icone} {objetivoSelecionadoAcoes?.titulo}
+                                </Text>
+                                <Text style={{ fontFamily: 'SpaceGrotesk_500Medium', fontSize: 13, color: colors.textLight, marginTop: 4 }}>
+                                    Guardado: {(objetivoSelecionadoAcoes?.guardado || 0).toFixed(2)} € / {(objetivoSelecionadoAcoes?.meta || 0).toFixed(2)} €
+                                </Text>
+                            </View>
+                            <TouchableOpacity onPress={() => setObjetivoSelecionadoAcoes(null)} style={{ padding: 4 }}>
+                                <Ionicons name="close" size={24} color={colors.textDark} />
+                            </TouchableOpacity>
+                        </View>
+
+                        {/* Botão MOVIMENTAR */}
+                        <TouchableOpacity
+                            style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                backgroundColor: '#10B981',
+                                borderColor: colors.border,
+                                borderWidth: 1.5,
+                                paddingVertical: 14,
+                                paddingHorizontal: 16,
+                                borderRadius: 4,
+                                marginBottom: 10,
+                                gap: 12,
+                            }}
+                            activeOpacity={0.8}
+                            onPress={() => {
+                                const obj = objetivoSelecionadoAcoes;
+                                setObjetivoSelecionadoAcoes(null);
+                                setObjetivoSelecionado(obj);
+                                setModalMovimentoVisivel(true);
+                            }}
+                        >
+                            <Ionicons name="swap-vertical" size={20} color="#FFFFFF" />
+                            <Text style={{ fontFamily: 'SpaceGrotesk_700Bold', fontSize: 13, color: '#FFFFFF', textTransform: 'uppercase' }}>
+                                Guardar / Retirar Dinheiro
+                            </Text>
+                        </TouchableOpacity>
+
+                        {/* Botão EDITAR */}
+                        <TouchableOpacity
+                            style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                backgroundColor: colors.inputBg,
+                                borderColor: colors.border,
+                                borderWidth: 1.5,
+                                paddingVertical: 14,
+                                paddingHorizontal: 16,
+                                borderRadius: 4,
+                                marginBottom: 10,
+                                gap: 12,
+                            }}
+                            activeOpacity={0.8}
+                            onPress={() => {
+                                const obj = objetivoSelecionadoAcoes;
+                                setObjetivoSelecionadoAcoes(null);
+                                abrirEdicao(obj);
+                            }}
+                        >
+                            <Ionicons name="create-outline" size={20} color={colors.textDark} />
+                            <Text style={{ fontFamily: 'SpaceGrotesk_700Bold', fontSize: 13, color: colors.textDark, textTransform: 'uppercase' }}>
+                                Editar Objetivo
+                            </Text>
+                        </TouchableOpacity>
+
+                        {/* Botão APAGAR */}
+                        <TouchableOpacity
+                            style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                backgroundColor: '#FEE2E2',
+                                borderColor: '#EF4444',
+                                borderWidth: 1.5,
+                                paddingVertical: 14,
+                                paddingHorizontal: 16,
+                                borderRadius: 4,
+                                marginBottom: 6,
+                                gap: 12,
+                            }}
+                            activeOpacity={0.8}
+                            onPress={async () => {
+                                const obj = objetivoSelecionadoAcoes;
+                                setObjetivoSelecionadoAcoes(null);
+                                try {
+                                    await excluirObjetivo(obj.id);
+                                    toast.info(`Meta "${obj.titulo}" apagada.`, "Meta Removida");
+                                } catch (error) {
+                                    toast.error("Erro ao apagar a meta.", "Erro");
+                                }
+                            }}
+                        >
+                            <Ionicons name="trash-outline" size={20} color="#EF4444" />
+                            <Text style={{ fontFamily: 'SpaceGrotesk_700Bold', fontSize: 13, color: '#EF4444', textTransform: 'uppercase' }}>
+                                Eliminar Meta
+                            </Text>
+                        </TouchableOpacity>
+
+                        {/* Botão CANCELAR */}
+                        <TouchableOpacity
+                            style={{
+                                alignItems: 'center',
+                                paddingVertical: 10,
+                                marginTop: 4,
+                            }}
+                            onPress={() => setObjetivoSelecionadoAcoes(null)}
+                        >
+                            <Text style={{ fontFamily: 'SpaceGrotesk_600SemiBold', fontSize: 12, color: colors.textLight, textTransform: 'uppercase' }}>
+                                Cancelar
+                            </Text>
+                        </TouchableOpacity>
+                    </View>
+                </TouchableOpacity>
+            </Modal>
+
         </SafeAreaView>
     );
 }
