@@ -51,7 +51,7 @@ export function useIncomes(familyId, mesSelecionado) {
                 ...entradaData,
                 timestamp: entradaData.timestamp || Date.now()
             });
-            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
             return docRef.id;
         } catch (error) {
             console.error("Erro ao adicionar entrada:", error);
@@ -62,7 +62,7 @@ export function useIncomes(familyId, mesSelecionado) {
     const editarEntrada = async (id, dadosAtualizados) => {
         try {
             await updateDoc(doc(db, 'entradas', id), dadosAtualizados);
-            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
             return true;
         } catch (error) {
             console.error("Erro ao editar entrada:", error);
@@ -73,7 +73,7 @@ export function useIncomes(familyId, mesSelecionado) {
     const eliminarEntrada = async (id) => {
         try {
             await deleteDoc(doc(db, 'entradas', id));
-            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
             return true;
         } catch (error) {
             console.error("Erro ao apagar entrada:", error);

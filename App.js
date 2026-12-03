@@ -5,7 +5,18 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import { useFonts } from '@expo-google-fonts/space-grotesk';
-import { SpaceGrotesk_400Regular, SpaceGrotesk_500Medium, SpaceGrotesk_600SemiBold, SpaceGrotesk_700Bold, } from '@expo-google-fonts/space-grotesk';
+import {
+  SpaceGrotesk_400Regular,
+  SpaceGrotesk_500Medium,
+  SpaceGrotesk_600SemiBold,
+  SpaceGrotesk_700Bold,
+} from '@expo-google-fonts/space-grotesk';
+import {
+  Inter_400Regular,
+  Inter_500Medium,
+  Inter_600SemiBold,
+  Inter_700Bold,
+} from '@expo-google-fonts/inter';
 import { MonthProvider } from './src/context/MonthContext';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
@@ -24,6 +35,7 @@ const Tab = createBottomTabNavigator();
 
 function MainTabs() {
   const { colors } = useTheme();
+  const { isIndividualMode } = useAuth();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 16 : 10);
 
@@ -33,27 +45,35 @@ function MainTabs() {
         screenOptions={({ route }) => ({
           headerShown: false,
           tabBarActiveTintColor: colors.textDark,
-          tabBarInactiveTintColor: colors.textDisabled,
+          tabBarInactiveTintColor: colors.textLight,
           tabBarItemStyle: {
-            paddingVertical: 2,
+            paddingVertical: 4,
+          },
+          tabBarIconStyle: {
+            width: 52,
+            height: 32,
+            overflow: 'visible',
           },
           tabBarLabelStyle: {
-            fontFamily: 'SpaceGrotesk_700Bold',
-            fontSize: 9.5,
-            textTransform: 'uppercase',
-            letterSpacing: 0.1,
+            fontFamily: 'Inter_600SemiBold',
+            fontSize: 10.5,
+            letterSpacing: 0,
             marginTop: 2,
           },
           tabBarStyle: {
             backgroundColor: colors.cardBg,
             borderTopColor: colors.borderSubtle || '#E5E7EB',
             borderTopWidth: 1,
-            elevation: 12,
-            height: 58 + bottomInset,
+            shadowColor: '#0F172A',
+            shadowOffset: { width: 0, height: -4 },
+            shadowOpacity: 0.04,
+            shadowRadius: 12,
+            elevation: 8,
+            height: 62 + bottomInset,
             paddingBottom: bottomInset + 4,
             paddingTop: 8,
           },
-          tabBarIcon: ({ focused, color, size }) => {
+          tabBarIcon: ({ focused, color }) => {
             let iconName;
             if (route.name === 'Início') {
               iconName = focused ? 'home' : 'home-outline';
@@ -67,11 +87,23 @@ function MainTabs() {
               iconName = focused ? 'person' : 'person-outline';
             }
             return (
-              <View style={{ alignItems: 'center' }}>
-                <Ionicons name={iconName} size={21} color={focused ? colors.primaryLight : color} />
-                {focused && (
-                  <View style={{ width: 12, height: 2, backgroundColor: colors.primaryLight, marginTop: 2 }} />
-                )}
+              <View
+                style={{
+                  minWidth: 46,
+                  height: 28,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  paddingHorizontal: 12,
+                  borderRadius: 999,
+                  backgroundColor: focused ? colors.primarySoft : 'transparent',
+                }}
+              >
+                <Ionicons
+                  name={iconName}
+                  size={20}
+                  color={focused ? colors.primaryLight : color}
+                  style={{ width: 22, textAlign: 'center', lineHeight: 22 }}
+                />
               </View>
             );
           },
@@ -79,7 +111,7 @@ function MainTabs() {
       >
         <Tab.Screen name="Início" component={HomeScreen} />
         <Tab.Screen name="Objetivos" component={GoalsScreen} />
-        <Tab.Screen name="Por Pessoa" component={SummaryScreen} />
+        {!isIndividualMode && <Tab.Screen name="Por Pessoa" component={SummaryScreen} />}
         <Tab.Screen name="Relatórios" component={ReportsScreen} />
         <Tab.Screen name="Perfil" component={ProfileScreen} options={{ tabBarLabel: 'Perfil' }} />
       </Tab.Navigator>
@@ -112,6 +144,10 @@ export default function App() {
     SpaceGrotesk_500Medium,
     SpaceGrotesk_600SemiBold,
     SpaceGrotesk_700Bold,
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
+    Inter_700Bold,
     ...(Ionicons.font || {}),
   });
 

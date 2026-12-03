@@ -179,8 +179,8 @@ export default function SummaryScreen() {
                 {/* 2. CARTÕES INDIVIDUAIS POR MEMBRO */}
                 {carregando ? (
                     <View style={{ gap: 12 }}>
-                        <SkeletonLoader height={90} borderRadius={4} />
-                        <SkeletonLoader height={90} borderRadius={4} />
+                        <SkeletonLoader height={90} borderRadius={20} />
+                        <SkeletonLoader height={90} borderRadius={20} />
                     </View>
                 ) : membros.length === 0 ? (
                     <EmptyState
