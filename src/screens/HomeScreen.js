@@ -34,7 +34,7 @@ import { styles } from "./styles/HomeScreenStyles";
 export default function HomeScreen() {
     const { colors, isDarkMode } = useTheme();
     const { mesSelecionado, setMesSelecionado, mesAnteriorDisponivel, setMesAnteriorDisponivel } = useMonth();
-    const { user, userProfile, familyData } = useAuth();
+    const { user, userProfile, familyData, isIndividualMode } = useAuth();
     const toast = useToast();
     const insets = useSafeAreaInsets();
 
@@ -200,6 +200,7 @@ export default function HomeScreen() {
         setNovaLoja('');
         setNovoValor('');
         setNovaCategoria(tipoInicial === 'entrada' ? CATEGORIAS_DE_ENTRADA[0] : CATEGORIAS_DE_GASTO[0]);
+        setQuemGastou(userProfile?.nome || user?.displayName || nomesMembros[0] || 'Eu');
         setModalVisivel(true);
     };
 
@@ -227,7 +228,9 @@ export default function HomeScreen() {
             const diaStr = String(dataAtual.getDate()).padStart(2, '0');
             const mesStr = String(dataAtual.getMonth() + 1).padStart(2, '0');
 
-            const membroObj = membrosFamilia.find(m => m.nome === quemGastou);
+            const nomePadrao = userProfile?.nome || user?.displayName || nomesMembros[0] || 'Eu';
+            const pessoaResponsavel = nomesMembros.length > 1 ? quemGastou : nomePadrao;
+            const membroObj = membrosFamilia.find(m => m.nome === pessoaResponsavel);
             const eEntrada = tipoMovimentoModal === 'entrada';
 
             if (eEntrada) {
@@ -236,7 +239,7 @@ export default function HomeScreen() {
                     descricao: novaLoja.trim(),
                     valor: valorFormatado,
                     data: gastoEmEdicao?.data || `${diaStr}/${mesStr}`,
-                    quem: quemGastou,
+                    quem: pessoaResponsavel,
                     quemUid: membroObj?.uid || user?.uid || '',
                     categoria: novaCategoria,
                     mesReferencia: gastoEmEdicao?.mesReferencia || chaveDoMes(mesSelecionado),
@@ -256,7 +259,7 @@ export default function HomeScreen() {
                     loja: novaLoja.trim(),
                     valor: valorFormatado,
                     data: gastoEmEdicao?.data || `${diaStr}/${mesStr}`,
-                    quem: quemGastou,
+                    quem: pessoaResponsavel,
                     quemUid: membroObj?.uid || user?.uid || '',
                     categoria: novaCategoria,
                     mesReferencia: gastoEmEdicao?.mesReferencia || chaveDoMes(mesSelecionado),
@@ -280,7 +283,12 @@ export default function HomeScreen() {
             setModalVisivel(false);
 
         } catch (error) {
-            toast.error("Ocorreu um erro ao guardar o movimento.", "Erro");
+            console.error("Erro ao guardar movimento:", error);
+            if (error?.code === 'permission-denied') {
+                toast.error("Sem permissão no Firestore. Verifica as regras de segurança da coleção 'entradas'.", "Permissão Negada");
+            } else {
+                toast.error(error?.message || "Ocorreu um erro ao guardar o movimento.", "Erro");
+            }
         }
     };
 
@@ -291,7 +299,9 @@ export default function HomeScreen() {
 
     const nomesMembros = membrosFamilia.map(m => m.nome);
     const listaFiltrosPessoa = ['Todos', ...nomesMembros];
-    const nomeFamilia = familyData?.nome || 'Orçamento Familiar';
+    const nomeFamilia = isIndividualMode
+        ? (userProfile?.nome || user?.displayName || familyData?.nome || 'Meu Orçamento')
+        : (familyData?.nome || 'Orçamento Familiar');
     const iniciaisFamilia = nomeFamilia
         .split(' ')
         .filter(Boolean)
@@ -316,9 +326,14 @@ export default function HomeScreen() {
                     <View style={[styles.monogramBox, { backgroundColor: colors.primary }]}>
                         <Text style={styles.monogramText}>{iniciaisFamilia}</Text>
                     </View>
-                    <View>
-                        <Text style={[styles.headerOverline, { color: colors.textLight }]}>
-                            ORÇAMENTO PARTILHADO
+                    <View style={styles.headerTextCol}>
+                        <Text
+                            style={[styles.headerOverline, { color: colors.textLight }]}
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                            minimumFontScale={0.8}
+                        >
+                            {isIndividualMode ? 'ORÇAMENTO INDIVIDUAL' : 'ORÇAMENTO PARTILHADO'}
                         </Text>
                         <Text style={[styles.headerTitle, { color: colors.textDark }]} numberOfLines={1}>
                             {nomeFamilia}
@@ -393,8 +408,7 @@ export default function HomeScreen() {
                         </View>
 
                         <View style={styles.quickActionBtn}>
-                            <Ionicons name="add" size={16} color="#FFFFFF" />
-                            <Text style={styles.quickActionBtnText}>NOVO MOVIMENTO</Text>
+                            <Ionicons name="add" size={22} color="#FFFFFF" />
                         </View>
                     </TouchableOpacity>
 
@@ -412,7 +426,7 @@ export default function HomeScreen() {
                             <View style={[styles.heroTopRow, { borderBottomColor: colors.borderSubtle || colors.border }]}>
                                 <View style={styles.heroLabelGroup}>
                                     <Text style={[styles.heroLabel, { color: colors.textLight }]}>
-                                        SALDO DISPONÍVEL FAMILIAR
+                                        {isIndividualMode ? 'SALDO DISPONÍVEL INDIVIDUAL' : 'SALDO DISPONÍVEL FAMILIAR'}
                                     </Text>
                                     <View style={styles.liveBadge}>
                                         <Text style={styles.liveBadgeText}>AO VIVO</Text>
@@ -575,7 +589,7 @@ export default function HomeScreen() {
                         <View style={{ marginTop: 10 }}>
                             {despesasEssenciais.length === 0 ? (
                                 <View style={[styles.emptyFixasBox, { backgroundColor: colors.cardBg, borderColor: colors.border }]}>
-                                    <Text style={{ color: colors.textLight, fontSize: 13, textAlign: 'center', fontFamily: 'SpaceGrotesk_500Medium' }}>
+                                    <Text style={{ color: colors.textLight, fontSize: 13, textAlign: 'center', fontFamily: 'Inter_500Medium' }}>
                                         Nenhuma despesa mensal configurada no Perfil.
                                     </Text>
                                 </View>
@@ -879,7 +893,7 @@ export default function HomeScreen() {
                                 <Text style={{ fontFamily: 'SpaceGrotesk_700Bold', fontSize: 18, color: colors.textDark }} numberOfLines={1}>
                                     {gastoSelecionadoAcoes?.descricao || gastoSelecionadoAcoes?.loja}
                                 </Text>
-                                <Text style={{ fontFamily: 'SpaceGrotesk_500Medium', fontSize: 13, color: colors.textLight, marginTop: 4 }}>
+                                <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 13, color: colors.textLight, marginTop: 4 }}>
                                     {gastoSelecionadoAcoes?.categoria} • {gastoSelecionadoAcoes?.tipo === 'entrada' ? '+' : '-'}{Math.abs(gastoSelecionadoAcoes?.valor || 0).toFixed(2)} € • {gastoSelecionadoAcoes?.quem}
                                 </Text>
                             </View>
@@ -895,12 +909,12 @@ export default function HomeScreen() {
                                 alignItems: 'center',
                                 backgroundColor: colors.inputBg,
                                 borderColor: colors.border,
-                                borderWidth: 1.5,
+                                borderWidth: 1,
                                 paddingVertical: 14,
-                                paddingHorizontal: 16,
-                                borderRadius: 4,
+                                paddingHorizontal: 18,
+                                borderRadius: 999,
                                 marginBottom: 10,
-                                gap: 12,
+                                gap: 10,
                             }}
                             activeOpacity={0.8}
                             onPress={() => {
@@ -917,8 +931,8 @@ export default function HomeScreen() {
                                 setModalVisivel(true);
                             }}
                         >
-                            <Ionicons name="create-outline" size={20} color={colors.textDark} />
-                            <Text style={{ fontFamily: 'SpaceGrotesk_700Bold', fontSize: 13, color: colors.textDark, textTransform: 'uppercase' }}>
+                            <Ionicons name="create-outline" size={19} color={colors.textDark} />
+                            <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 14, color: colors.textDark }}>
                                 {gastoSelecionadoAcoes?.tipo === 'entrada' ? 'Editar Entrada' : 'Editar Despesa'}
                             </Text>
                         </TouchableOpacity>
@@ -928,14 +942,12 @@ export default function HomeScreen() {
                             style={{
                                 flexDirection: 'row',
                                 alignItems: 'center',
-                                backgroundColor: '#FEE2E2',
-                                borderColor: '#EF4444',
-                                borderWidth: 1.5,
+                                backgroundColor: colors.dangerSoft,
                                 paddingVertical: 14,
-                                paddingHorizontal: 16,
-                                borderRadius: 4,
+                                paddingHorizontal: 18,
+                                borderRadius: 999,
                                 marginBottom: 6,
-                                gap: 12,
+                                gap: 10,
                             }}
                             activeOpacity={0.8}
                             onPress={async () => {
@@ -956,8 +968,8 @@ export default function HomeScreen() {
                                 }
                             }}
                         >
-                            <Ionicons name="trash-outline" size={20} color="#EF4444" />
-                            <Text style={{ fontFamily: 'SpaceGrotesk_700Bold', fontSize: 13, color: '#EF4444', textTransform: 'uppercase' }}>
+                            <Ionicons name="trash-outline" size={19} color={colors.danger} />
+                            <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 14, color: colors.danger }}>
                                 {gastoSelecionadoAcoes?.tipo === 'entrada' ? 'Eliminar Entrada' : 'Eliminar Despesa'}
                             </Text>
                         </TouchableOpacity>
@@ -971,7 +983,7 @@ export default function HomeScreen() {
                             }}
                             onPress={() => setGastoSelecionadoAcoes(null)}
                         >
-                            <Text style={{ fontFamily: 'SpaceGrotesk_600SemiBold', fontSize: 12, color: colors.textLight, textTransform: 'uppercase' }}>
+                            <Text style={{ fontFamily: 'Inter_500Medium', fontSize: 13, color: colors.textLight }}>
                                 Cancelar
                             </Text>
                         </TouchableOpacity>
@@ -1110,37 +1122,41 @@ export default function HomeScreen() {
                                 })}
                             </View>
 
-                            <Text style={[styles.labelPessoa, { color: colors.textMuted }]}>
-                                {tipoMovimentoModal === 'entrada' ? 'QUEM RECEBEU?' : 'QUEM GASTOU?'}
-                            </Text>
-                            <View style={styles.quemContainer}>
-                                {nomesMembros.map((nomeMembro) => {
-                                    const eSelecionado = quemGastou === nomeMembro;
-                                    return (
-                                        <TouchableOpacity
-                                            key={nomeMembro}
-                                            style={[
-                                                styles.btnQuem,
-                                                {
-                                                    backgroundColor: eSelecionado ? colors.primary : colors.inputBg,
-                                                    borderColor: colors.border,
-                                                }
-                                            ]}
-                                            onPress={() => {
-                                                Haptics.selectionAsync();
-                                                setQuemGastou(nomeMembro);
-                                            }}
-                                        >
-                                            <Text style={[
-                                                styles.btnQuemTexto,
-                                                { color: eSelecionado ? '#FFFFFF' : colors.textDark }
-                                            ]}>
-                                                {nomeMembro}
-                                            </Text>
-                                        </TouchableOpacity>
-                                    );
-                                })}
-                            </View>
+                            {nomesMembros.length > 1 && (
+                                <>
+                                    <Text style={[styles.labelPessoa, { color: colors.textMuted }]}>
+                                        {tipoMovimentoModal === 'entrada' ? 'QUEM RECEBEU?' : 'QUEM GASTOU?'}
+                                    </Text>
+                                    <View style={styles.quemContainer}>
+                                        {nomesMembros.map((nomeMembro) => {
+                                            const eSelecionado = quemGastou === nomeMembro;
+                                            return (
+                                                <TouchableOpacity
+                                                    key={nomeMembro}
+                                                    style={[
+                                                        styles.btnQuem,
+                                                        {
+                                                            backgroundColor: eSelecionado ? colors.primary : colors.inputBg,
+                                                            borderColor: colors.border,
+                                                        }
+                                                    ]}
+                                                    onPress={() => {
+                                                        Haptics.selectionAsync();
+                                                        setQuemGastou(nomeMembro);
+                                                    }}
+                                                >
+                                                    <Text style={[
+                                                        styles.btnQuemTexto,
+                                                        { color: eSelecionado ? '#FFFFFF' : colors.textDark }
+                                                    ]}>
+                                                        {nomeMembro}
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            );
+                                        })}
+                                    </View>
+                                </>
+                            )}
 
                             <TouchableOpacity
                                 style={[styles.btnGuardar, { backgroundColor: '#10B981', borderColor: colors.border }]}

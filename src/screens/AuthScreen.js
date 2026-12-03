@@ -42,6 +42,7 @@ export default function AuthScreen() {
     const [signupNome, setSignupNome] = useState('');
     const [signupEmail, setSignupEmail] = useState('');
     const [signupPassword, setSignupPassword] = useState('');
+    const [signupModo, setSignupModo] = useState('individual'); // 'individual' | 'familiar'
     const [signupCodigo, setSignupCodigo] = useState('');
 
     useEffect(() => {
@@ -81,7 +82,8 @@ export default function AuthScreen() {
             return;
         }
         try {
-            await signup(signupNome, signupEmail, signupPassword, signupCodigo);
+            const codigoEnviar = signupModo === 'familiar' ? signupCodigo : '';
+            await signup(signupNome, signupEmail, signupPassword, codigoEnviar, signupModo);
         } catch (error) {
             // Tratado no AuthContext
         }
@@ -252,25 +254,82 @@ export default function AuthScreen() {
                                     />
                                 </View>
 
-                                {/* CÓDIGO DE CONVITE OPCIONAL */}
+                                {/* ESCOLHA DE MODO: INDIVIDUAL OU EM FAMÍLIA */}
                                 <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
-                                    Código de Convite (Opcional)
+                                    Como vais usar o Stash?
                                 </Text>
-                                <View style={[styles.inputWrapper, { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
-                                    <Ionicons name="key-outline" size={20} color={colors.primaryLight} style={{ marginRight: 10 }} />
-                                    <TextInput
-                                        style={[styles.input, { color: colors.textDark, fontWeight: 'bold', letterSpacing: 2 }]}
-                                        placeholder="Ex: 8X2K9P"
-                                        placeholderTextColor={colors.textDisabled}
-                                        autoCapitalize="characters"
-                                        maxLength={8}
-                                        value={signupCodigo}
-                                        onChangeText={setSignupCodigo}
-                                    />
+                                <View style={{ flexDirection: 'row', gap: 10, marginBottom: 14 }}>
+                                    <TouchableOpacity
+                                        activeOpacity={0.8}
+                                        onPress={() => setSignupModo('individual')}
+                                        style={{
+                                            flex: 1,
+                                            flexDirection: 'row',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            gap: 6,
+                                            paddingVertical: 12,
+                                            borderRadius: 12,
+                                            borderWidth: 1.5,
+                                            backgroundColor: signupModo === 'individual' ? `${colors.primaryLight}18` : colors.inputBg,
+                                            borderColor: signupModo === 'individual' ? colors.primaryLight : colors.border,
+                                        }}
+                                    >
+                                        <Ionicons name="person-outline" size={18} color={signupModo === 'individual' ? colors.primaryLight : colors.textMuted} />
+                                        <Text style={{ fontWeight: '700', fontSize: 13.5, color: signupModo === 'individual' ? colors.primaryLight : colors.textMuted }}>
+                                            Individual
+                                        </Text>
+                                    </TouchableOpacity>
+
+                                    <TouchableOpacity
+                                        activeOpacity={0.8}
+                                        onPress={() => setSignupModo('familiar')}
+                                        style={{
+                                            flex: 1,
+                                            flexDirection: 'row',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            gap: 6,
+                                            paddingVertical: 12,
+                                            borderRadius: 12,
+                                            borderWidth: 1.5,
+                                            backgroundColor: signupModo === 'familiar' ? `${colors.primaryLight}18` : colors.inputBg,
+                                            borderColor: signupModo === 'familiar' ? colors.primaryLight : colors.border,
+                                        }}
+                                    >
+                                        <Ionicons name="people-outline" size={18} color={signupModo === 'familiar' ? colors.primaryLight : colors.textMuted} />
+                                        <Text style={{ fontWeight: '700', fontSize: 13.5, color: signupModo === 'familiar' ? colors.primaryLight : colors.textMuted }}>
+                                            Em Família
+                                        </Text>
+                                    </TouchableOpacity>
                                 </View>
-                                <Text style={[styles.dicaTexto, { color: colors.textLight }]}>
-                                    💡 Se deixares em branco, criarás um grupo Solo privado onde podes convidar a tua família mais tarde.
-                                </Text>
+
+                                {signupModo === 'familiar' ? (
+                                    <>
+                                        <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
+                                            Código de Convite (Opcional)
+                                        </Text>
+                                        <View style={[styles.inputWrapper, { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
+                                            <Ionicons name="key-outline" size={20} color={colors.primaryLight} style={{ marginRight: 10 }} />
+                                            <TextInput
+                                                style={[styles.input, { color: colors.textDark, fontWeight: 'bold', letterSpacing: 2 }]}
+                                                placeholder="Ex: 8X2K9P"
+                                                placeholderTextColor={colors.textDisabled}
+                                                autoCapitalize="characters"
+                                                maxLength={8}
+                                                value={signupCodigo}
+                                                onChangeText={setSignupCodigo}
+                                            />
+                                        </View>
+                                        <Text style={[styles.dicaTexto, { color: colors.textLight }]}>
+                                            💡 Se deixares em branco, criarás um novo grupo familiar onde poderás convidar membros depois.
+                                        </Text>
+                                    </>
+                                ) : (
+                                    <Text style={[styles.dicaTexto, { color: colors.textLight }]}>
+                                        💡 Começarás em modo individual. Podes ativar o modo família ou entrar num grupo mais tarde no Perfil.
+                                    </Text>
+                                )}
 
                                 <TouchableOpacity
                                     style={[styles.btnSubmit, { backgroundColor: colors.success }]}

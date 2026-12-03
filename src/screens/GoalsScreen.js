@@ -14,7 +14,7 @@ import { useToast } from '../context/ToastContext';
 
 export default function GoalsScreen() {
     const { colors } = useTheme();
-    const { user, userProfile, familyData } = useAuth();
+    const { user, userProfile, familyData, isIndividualMode } = useAuth();
     const insets = useSafeAreaInsets();
     const toast = useToast();
 
@@ -26,7 +26,7 @@ export default function GoalsScreen() {
     const [novaMeta, setNovaMeta] = useState('');
     const [novoGuardado, setNovoGuardado] = useState('');
     const [novoIcone, setNovoIcone] = useState('');
-    const [tipoObjetivo, setTipoObjetivo] = useState('familiar'); // 'familiar' ou 'individual'
+    const [tipoObjetivo, setTipoObjetivo] = useState(isIndividualMode ? 'individual' : 'familiar'); // 'familiar' ou 'individual'
     const [donoObjetivo, setDonoObjetivo] = useState(userProfile?.nome || 'Eu');
 
     const [modalEditarVisivel, setModalEditarVisivel] = useState(false);
@@ -57,6 +57,10 @@ export default function GoalsScreen() {
         }
     }, [userProfile]);
 
+    useEffect(() => {
+        setTipoObjetivo(isIndividualMode ? 'individual' : 'familiar');
+    }, [isIndividualMode]);
+
     const guardarNovoObjetivo = async () => {
         if (!novoTitulo || !novaMeta) {
             toast.warning("Preenche o título e a meta!", "Campos Obrigatórios");
@@ -83,7 +87,7 @@ export default function GoalsScreen() {
             });
             toast.success(`Meta "${novoTitulo.trim()}" criada com sucesso!`, "Meta Criada");
             setNovoTitulo(''); setNovaMeta(''); setNovoGuardado(''); setNovoIcone('');
-            setTipoObjetivo('familiar');
+            setTipoObjetivo(isIndividualMode ? 'individual' : 'familiar');
             setDonoObjetivo(userProfile?.nome || 'Eu');
             setModalCriarVisivel(false);
         } catch (error) {
@@ -326,7 +330,9 @@ export default function GoalsScreen() {
                             <TextInput style={[styles.inputNormal, { backgroundColor: colors.inputBg, color: colors.textDark, borderColor: colors.border, flex: 1 }]} placeholder="Já guardado (€)" placeholderTextColor={colors.textDisabled} keyboardType="decimal-pad" value={novoGuardado} onChangeText={setNovoGuardado} />
                         </View>
 
-                        <Text style={[styles.labelPessoa, { color: colors.textMuted }]}>TIPO DE OBJETIVO</Text>
+                        {!isIndividualMode && (
+                            <>
+                                <Text style={[styles.labelPessoa, { color: colors.textMuted }]}>TIPO DE OBJETIVO</Text>
                         <View style={styles.tipoContainer}>
                             <TouchableOpacity
                                 style={[
@@ -364,7 +370,7 @@ export default function GoalsScreen() {
                             </TouchableOpacity>
                         </View>
 
-                        {tipoObjetivo === 'individual' && (
+                        {!isIndividualMode && tipoObjetivo === 'individual' && (
                             <>
                                 <Text style={[styles.labelPessoa, { color: colors.textMuted }]}>A QUEM PERTENCE?</Text>
                                 <View style={styles.donoContainer}>
@@ -395,6 +401,9 @@ export default function GoalsScreen() {
                             </>
                         )}
 
+                            </>
+                        )}
+
                         <TouchableOpacity style={[styles.btnGuardar, { backgroundColor: '#10B981', borderColor: colors.border, marginTop: 10 }]} onPress={guardarNovoObjetivo}>
                             <Text style={styles.btnGuardarTexto}>CRIAR OBJETIVO</Text>
                         </TouchableOpacity>
@@ -414,7 +423,9 @@ export default function GoalsScreen() {
                         <TextInput style={[styles.inputNormal, { backgroundColor: colors.inputBg, color: colors.textDark, borderColor: colors.border }]} placeholder="Emoji" placeholderTextColor={colors.textDisabled} value={editIcone} onChangeText={setEditIcone} />
                         <TextInput style={[styles.inputNormal, { backgroundColor: colors.inputBg, color: colors.textDark, borderColor: colors.border }]} placeholder="Valor da Meta (€)" placeholderTextColor={colors.textDisabled} keyboardType="decimal-pad" value={editMeta} onChangeText={setEditMeta} />
 
-                        <Text style={[styles.labelPessoa, { color: colors.textMuted }]}>TIPO DE OBJETIVO</Text>
+                        {!isIndividualMode && (
+                            <>
+                                <Text style={[styles.labelPessoa, { color: colors.textMuted }]}>TIPO DE OBJETIVO</Text>
                         <View style={styles.tipoContainer}>
                             <TouchableOpacity
                                 style={[
@@ -483,6 +494,9 @@ export default function GoalsScreen() {
                             </>
                         )}
 
+                            </>
+                        )}
+
                         <TouchableOpacity style={[styles.btnGuardar, { backgroundColor: '#10B981', borderColor: colors.border, marginTop: 15 }]} onPress={guardarEdicao}>
                             <Text style={styles.btnGuardarTexto}>GUARDAR ALTERAÇÕES</Text>
                         </TouchableOpacity>
@@ -498,7 +512,7 @@ export default function GoalsScreen() {
                             <Text style={[styles.modalTitle, { color: colors.textDark }]}>MOVIMENTAR DINHEIRO</Text>
                             <TouchableOpacity onPress={() => setModalMovimentoVisivel(false)}><Ionicons name="close" size={26} color={colors.textDark} /></TouchableOpacity>
                         </View>
-                        <Text style={{ color: colors.textLight, marginBottom: 14, textAlign: 'center', fontFamily: 'SpaceGrotesk_500Medium' }}>
+                        <Text style={{ color: colors.textLight, marginBottom: 14, textAlign: 'center', fontFamily: 'Inter_500Medium', fontSize: 13.5 }}>
                             Meta: {objetivoSelecionado?.titulo}
                         </Text>
 
@@ -545,7 +559,7 @@ export default function GoalsScreen() {
                                 <Text style={{ fontFamily: 'SpaceGrotesk_700Bold', fontSize: 18, color: colors.textDark }} numberOfLines={1}>
                                     {objetivoSelecionadoAcoes?.icone} {objetivoSelecionadoAcoes?.titulo}
                                 </Text>
-                                <Text style={{ fontFamily: 'SpaceGrotesk_500Medium', fontSize: 13, color: colors.textLight, marginTop: 4 }}>
+                                <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 13, color: colors.textLight, marginTop: 4 }}>
                                     Guardado: {(objetivoSelecionadoAcoes?.guardado || 0).toFixed(2)} € / {(objetivoSelecionadoAcoes?.meta || 0).toFixed(2)} €
                                 </Text>
                             </View>
@@ -560,13 +574,11 @@ export default function GoalsScreen() {
                                 flexDirection: 'row',
                                 alignItems: 'center',
                                 backgroundColor: '#10B981',
-                                borderColor: colors.border,
-                                borderWidth: 1.5,
                                 paddingVertical: 14,
-                                paddingHorizontal: 16,
-                                borderRadius: 4,
+                                paddingHorizontal: 18,
+                                borderRadius: 999,
                                 marginBottom: 10,
-                                gap: 12,
+                                gap: 10,
                             }}
                             activeOpacity={0.8}
                             onPress={() => {
@@ -576,8 +588,8 @@ export default function GoalsScreen() {
                                 setModalMovimentoVisivel(true);
                             }}
                         >
-                            <Ionicons name="swap-vertical" size={20} color="#FFFFFF" />
-                            <Text style={{ fontFamily: 'SpaceGrotesk_700Bold', fontSize: 13, color: '#FFFFFF', textTransform: 'uppercase' }}>
+                            <Ionicons name="swap-vertical" size={19} color="#FFFFFF" />
+                            <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 14, color: '#FFFFFF' }}>
                                 Guardar / Retirar Dinheiro
                             </Text>
                         </TouchableOpacity>
@@ -589,12 +601,12 @@ export default function GoalsScreen() {
                                 alignItems: 'center',
                                 backgroundColor: colors.inputBg,
                                 borderColor: colors.border,
-                                borderWidth: 1.5,
+                                borderWidth: 1,
                                 paddingVertical: 14,
-                                paddingHorizontal: 16,
-                                borderRadius: 4,
+                                paddingHorizontal: 18,
+                                borderRadius: 999,
                                 marginBottom: 10,
-                                gap: 12,
+                                gap: 10,
                             }}
                             activeOpacity={0.8}
                             onPress={() => {
@@ -603,8 +615,8 @@ export default function GoalsScreen() {
                                 abrirEdicao(obj);
                             }}
                         >
-                            <Ionicons name="create-outline" size={20} color={colors.textDark} />
-                            <Text style={{ fontFamily: 'SpaceGrotesk_700Bold', fontSize: 13, color: colors.textDark, textTransform: 'uppercase' }}>
+                            <Ionicons name="create-outline" size={19} color={colors.textDark} />
+                            <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 14, color: colors.textDark }}>
                                 Editar Objetivo
                             </Text>
                         </TouchableOpacity>
@@ -614,14 +626,12 @@ export default function GoalsScreen() {
                             style={{
                                 flexDirection: 'row',
                                 alignItems: 'center',
-                                backgroundColor: '#FEE2E2',
-                                borderColor: '#EF4444',
-                                borderWidth: 1.5,
+                                backgroundColor: colors.dangerSoft,
                                 paddingVertical: 14,
-                                paddingHorizontal: 16,
-                                borderRadius: 4,
+                                paddingHorizontal: 18,
+                                borderRadius: 999,
                                 marginBottom: 6,
-                                gap: 12,
+                                gap: 10,
                             }}
                             activeOpacity={0.8}
                             onPress={async () => {
@@ -635,8 +645,8 @@ export default function GoalsScreen() {
                                 }
                             }}
                         >
-                            <Ionicons name="trash-outline" size={20} color="#EF4444" />
-                            <Text style={{ fontFamily: 'SpaceGrotesk_700Bold', fontSize: 13, color: '#EF4444', textTransform: 'uppercase' }}>
+                            <Ionicons name="trash-outline" size={19} color={colors.danger} />
+                            <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 14, color: colors.danger }}>
                                 Eliminar Meta
                             </Text>
                         </TouchableOpacity>
@@ -650,7 +660,7 @@ export default function GoalsScreen() {
                             }}
                             onPress={() => setObjetivoSelecionadoAcoes(null)}
                         >
-                            <Text style={{ fontFamily: 'SpaceGrotesk_600SemiBold', fontSize: 12, color: colors.textLight, textTransform: 'uppercase' }}>
+                            <Text style={{ fontFamily: 'Inter_500Medium', fontSize: 13, color: colors.textLight }}>
                                 Cancelar
                             </Text>
                         </TouchableOpacity>

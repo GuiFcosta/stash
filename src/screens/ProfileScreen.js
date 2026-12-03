@@ -21,6 +21,7 @@ export default function ProfileScreen() {
         userProfile,
         familyData,
         isAdmin,
+        isIndividualMode,
         currentMember,
         logout,
         joinFamilyByCode,
@@ -29,11 +30,14 @@ export default function ProfileScreen() {
         promoteToAdmin,
         demoteFromAdmin,
         removeMember,
+        leaveFamily,
+        switchToFamilyMode,
         updateUserProfile
     } = useAuth();
 
     // Editar Perfil (Nome e Foto)
     const [modalLogoutVisivel, setModalLogoutVisivel] = useState(false);
+    const [modalSairFamiliaVisivel, setModalSairFamiliaVisivel] = useState(false);
     const [modalPerfilVisivel, setModalPerfilVisivel] = useState(false);
     const [nomeInput, setNomeInput] = useState('');
     const [fotoInput, setFotoInput] = useState('');
@@ -243,6 +247,25 @@ export default function ProfileScreen() {
         }
     };
 
+    // 3.1 ALTERNAR MODO INDIVIDUAL / FAMÍLIA
+    const handleConfirmarModoIndividual = async () => {
+        setModalSairFamiliaVisivel(false);
+        setModalFamiliaVisivel(false);
+        const sucesso = await leaveFamily();
+        if (sucesso) {
+            toast.success("Estás agora a utilizar o Stash em modo individual!", "Modo Individual Ativado");
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        }
+    };
+
+    const handleAtivarModoFamilia = async () => {
+        const sucesso = await switchToFamilyMode();
+        if (sucesso) {
+            toast.success("Modo família ativado! Já podes partilhar o teu código de convite.", "Modo Família Ativado");
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        }
+    };
+
     // 4. PARTILHAR CÓDIGO DE CONVITE
     const partilharCodigo = async () => {
         if (!familyData?.codigoConvite) return;
@@ -373,41 +396,62 @@ export default function ProfileScreen() {
                             {user?.email}
                         </Text>
                         <View style={styles.badgeRow}>
-                            <View style={[styles.roleBadge, { backgroundColor: isAdmin ? `${colors.primaryLight}20` : `${colors.success}20` }]}>
-                                <Text style={[styles.roleBadgeTexto, { color: isAdmin ? colors.primaryLight : colors.success }]}>
-                                    {isAdmin ? '👑 Administrador' : '👤 Membro'}
+                            <View style={[styles.roleBadge, { backgroundColor: isIndividualMode ? `${colors.primaryLight}20` : (isAdmin ? `${colors.primaryLight}20` : `${colors.success}20`) }]}>
+                                <Text style={[styles.roleBadgeTexto, { color: isIndividualMode ? colors.primaryLight : (isAdmin ? colors.primaryLight : colors.success) }]}>
+                                    {isIndividualMode ? '👤 Modo Individual' : (isAdmin ? '👑 Administrador' : '👤 Membro')}
                                 </Text>
                             </View>
                         </View>
                     </View>
                 </View>
 
-                {/* PAINEL DE GESTÃO DA FAMÍLIA */}
+                {/* PAINEL DE GESTÃO DA FAMÍLIA / MODO DE UTILIZAÇÃO */}
                 <Text style={[styles.sectionTitle, { color: colors.textDisabled, fontFamily: 'SpaceGrotesk_700Bold' }]}>
-                    Gestão Familiar & Membros
+                    {isIndividualMode ? 'Modo de Utilização & Família' : 'Gestão Familiar & Membros'}
                 </Text>
                 <View style={[styles.menuGroup, { backgroundColor: colors.cardBg, borderColor: colors.border }]}>
-                    <MenuItem
-                        icone="people-outline"
-                        titulo="Membros da Família"
-                        subtitulo={`${qtdMembros} membro(s) • Código: ${familyData?.codigoConvite || 'N/A'}`}
-                        corIcone={colors.primaryLight}
-                        acao={() => setModalFamiliaVisivel(true)}
-                    />
-                    <MenuItem
-                        icone="share-social-outline"
-                        titulo="Partilhar Código de Convite"
-                        subtitulo={`Código: ${familyData?.codigoConvite || 'N/A'}`}
-                        corIcone={colors.success}
-                        acao={partilharCodigo}
-                    />
+                    {isIndividualMode ? (
+                        <MenuItem
+                            icone="people-outline"
+                            titulo="Ativar Modo Família"
+                            subtitulo="Criar grupo familiar e convidar membros"
+                            corIcone={colors.primaryLight}
+                            acao={handleAtivarModoFamilia}
+                        />
+                    ) : (
+                        <>
+                            <MenuItem
+                                icone="people-outline"
+                                titulo="Membros da Família"
+                                subtitulo={`${qtdMembros} membro(s) • Código: ${familyData?.codigoConvite || 'N/A'}`}
+                                corIcone={colors.primaryLight}
+                                acao={() => setModalFamiliaVisivel(true)}
+                            />
+                            <MenuItem
+                                icone="share-social-outline"
+                                titulo="Partilhar Código de Convite"
+                                subtitulo={`Código: ${familyData?.codigoConvite || 'N/A'}`}
+                                corIcone={colors.success}
+                                acao={partilharCodigo}
+                            />
+                        </>
+                    )}
                     <MenuItem
                         icone="key-outline"
-                        titulo="Juntar a outra Família por Código"
+                        titulo={isIndividualMode ? "Juntar a uma Família por Código" : "Juntar a outra Família por Código"}
                         subtitulo="Introduzir código de 6 dígitos"
                         corIcone={colors.warning}
                         acao={() => setModalCodigoVisivel(true)}
                     />
+                    {!isIndividualMode && (
+                        <MenuItem
+                            icone="exit-outline"
+                            titulo="Sair da Família (Modo Individual)"
+                            subtitulo="Passar a usar o aplicativo individualmente"
+                            corIcone={colors.danger}
+                            acao={() => setModalSairFamiliaVisivel(true)}
+                        />
+                    )}
                 </View>
 
                 {/* DEFINIÇÕES FINANCEIRAS */}
@@ -632,6 +676,18 @@ export default function ProfileScreen() {
                                     </View>
                                 );
                             })}
+
+                            {!isIndividualMode && (
+                                <TouchableOpacity
+                                    style={[styles.btnGuardar, { backgroundColor: colors.danger, marginTop: 18 }]}
+                                    onPress={() => {
+                                        setModalFamiliaVisivel(false);
+                                        setModalSairFamiliaVisivel(true);
+                                    }}
+                                >
+                                    <Text style={styles.btnGuardarTexto}>Sair da Família (Modo Individual)</Text>
+                                </TouchableOpacity>
+                            )}
                         </ScrollView>
                     </View>
                 </KeyboardAvoidingView>
@@ -673,7 +729,7 @@ export default function ProfileScreen() {
                         <View style={styles.modalHeader}>
                             <View>
                                 <Text style={[styles.modalTitle, { color: colors.textDark, fontFamily: 'SpaceGrotesk_700Bold' }]}>Despesas Mensais</Text>
-                                <Text style={{ fontSize: 12, color: colors.textLight, fontFamily: 'SpaceGrotesk_400Regular' }}>
+                                <Text style={{ fontSize: 12.5, color: colors.textLight, fontFamily: 'Inter_400Regular' }}>
                                     Total: {listaFixas.reduce((acc, i) => acc + (converterEmNumero(i.valorString) || 0), 0).toFixed(2)} € / mês
                                 </Text>
                             </View>
@@ -703,8 +759,8 @@ export default function ProfileScreen() {
                                         >
                                             <Text style={[
                                                 styles.chipCategoriaFixaTexto,
-                                                { color: colors.textMuted, fontFamily: 'SpaceGrotesk_600SemiBold' },
-                                                selecionada && { color: colors.primaryLight, fontWeight: 'bold' }
+                                                { color: colors.textMuted, fontFamily: 'Inter_500Medium' },
+                                                selecionada && { color: colors.primaryLight, fontFamily: 'Inter_600SemiBold' }
                                             ]}>
                                                 {cat} {countNaCategoria > 0 ? `(${countNaCategoria})` : ''}
                                             </Text>
@@ -722,7 +778,7 @@ export default function ProfileScreen() {
                                     return (
                                         <View style={{ alignItems: 'center', paddingVertical: 25, gap: 8 }}>
                                             <Ionicons name="receipt-outline" size={36} color={colors.textDisabled} />
-                                            <Text style={{ color: colors.textLight, fontSize: 13, textAlign: 'center', fontFamily: 'SpaceGrotesk_400Regular' }}>
+                                            <Text style={{ color: colors.textLight, fontSize: 13, textAlign: 'center', fontFamily: 'Inter_400Regular' }}>
                                                 Nenhuma conta configurada em {categoriaFixaSelecionada}.
                                             </Text>
                                         </View>
@@ -857,7 +913,7 @@ export default function ProfileScreen() {
 
                             <Text style={[styles.inputLabel, { color: colors.textMuted }]}>Nome de Utilizador</Text>
                             <TextInput
-                                style={[styles.inputNormal, { backgroundColor: colors.inputBg, color: colors.textDark, fontFamily: 'SpaceGrotesk_600SemiBold' }]}
+                                style={[styles.inputNormal, { backgroundColor: colors.inputBg, color: colors.textDark, fontFamily: 'Inter_500Medium' }]}
                                 placeholder="O teu nome"
                                 placeholderTextColor={colors.textDisabled}
                                 value={nomeInput}
@@ -899,6 +955,87 @@ export default function ProfileScreen() {
             </Modal>
 
 
+            {/* MODAL DE CONFIRMAÇÃO DE SAÍDA DA FAMÍLIA / MODO INDIVIDUAL */}
+            <Modal
+                animationType="fade"
+                transparent={true}
+                visible={modalSairFamiliaVisivel}
+                onRequestClose={() => setModalSairFamiliaVisivel(false)}
+            >
+                <TouchableOpacity
+                    style={styles.modalFundo}
+                    activeOpacity={1}
+                    onPress={() => setModalSairFamiliaVisivel(false)}
+                >
+                    <View
+                        style={[
+                            styles.modalContent,
+                            {
+                                backgroundColor: colors.modalContent || colors.cardBg,
+                                borderColor: colors.border,
+                                padding: 24,
+                                width: '90%',
+                                maxWidth: 380,
+                            }
+                        ]}
+                    >
+                        <View style={{ alignItems: 'center', marginBottom: 16 }}>
+                            <View style={{
+                                width: 52,
+                                height: 52,
+                                borderRadius: 26,
+                                backgroundColor: '#FEE2E2',
+                                justifyContent: 'center',
+                                alignItems: 'center',
+                                marginBottom: 12
+                            }}>
+                                <Ionicons name="person-outline" size={26} color={colors.danger} />
+                            </View>
+                            <Text style={{ fontFamily: 'SpaceGrotesk_700Bold', fontSize: 19, color: colors.textDark, textAlign: 'center' }}>
+                                Mudar para Modo Individual
+                            </Text>
+                            <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 14, color: colors.textLight, textAlign: 'center', marginTop: 6, lineHeight: 20 }}>
+                                {qtdMembros > 1
+                                    ? 'Vais sair do grupo familiar atual e passar a gerir o teu orçamento de forma individual. Podes voltar a juntar-te a uma família a qualquer momento.'
+                                    : 'O teu orçamento passará para o modo individual, ocultando opções de divisão familiar. Podes reativar o modo família quando quiseres.'}
+                            </Text>
+                        </View>
+
+                        <TouchableOpacity
+                            style={{
+                                backgroundColor: colors.danger,
+                                paddingVertical: 14,
+                                borderRadius: 999,
+                                alignItems: 'center',
+                                marginBottom: 10,
+                            }}
+                            activeOpacity={0.8}
+                            onPress={handleConfirmarModoIndividual}
+                        >
+                            <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 14, color: '#FFFFFF' }}>
+                                Usar em Modo Individual
+                            </Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            style={{
+                                backgroundColor: colors.inputBg,
+                                borderColor: colors.border,
+                                borderWidth: 1,
+                                paddingVertical: 13,
+                                borderRadius: 999,
+                                alignItems: 'center',
+                            }}
+                            onPress={() => setModalSairFamiliaVisivel(false)}
+                        >
+                            <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 13.5, color: colors.textDark }}>
+                                Cancelar
+                            </Text>
+                        </TouchableOpacity>
+                    </View>
+                </TouchableOpacity>
+            </Modal>
+
             {/* MODAL DE CONFIRMAÇÃO DE LOGOUT */}
             <Modal
                 animationType="fade"
@@ -935,10 +1072,10 @@ export default function ProfileScreen() {
                             }}>
                                 <Ionicons name="log-out-outline" size={28} color={colors.danger} />
                             </View>
-                            <Text style={{ fontFamily: 'SpaceGrotesk_700Bold', fontSize: 18, color: colors.textDark, textAlign: 'center' }}>
-                                TERMINAR SESSÃO
+                            <Text style={{ fontFamily: 'SpaceGrotesk_700Bold', fontSize: 19, color: colors.textDark, textAlign: 'center' }}>
+                                Terminar Sessão
                             </Text>
-                            <Text style={{ fontFamily: 'SpaceGrotesk_400Regular', fontSize: 14, color: colors.textLight, textAlign: 'center', marginTop: 6 }}>
+                            <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 14, color: colors.textLight, textAlign: 'center', marginTop: 6, lineHeight: 20 }}>
                                 Tens a certeza que desejas sair da tua conta no Stash?
                             </Text>
                         </View>
@@ -946,10 +1083,8 @@ export default function ProfileScreen() {
                         <TouchableOpacity
                             style={{
                                 backgroundColor: colors.danger,
-                                borderColor: colors.border,
-                                borderWidth: 1.5,
                                 paddingVertical: 14,
-                                borderRadius: 4,
+                                borderRadius: 999,
                                 alignItems: 'center',
                                 marginBottom: 10,
                             }}
@@ -959,7 +1094,7 @@ export default function ProfileScreen() {
                                 await logout();
                             }}
                         >
-                            <Text style={{ fontFamily: 'SpaceGrotesk_700Bold', fontSize: 13, color: '#FFFFFF', textTransform: 'uppercase' }}>
+                            <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 14, color: '#FFFFFF' }}>
                                 Sim, Terminar Sessão
                             </Text>
                         </TouchableOpacity>
@@ -969,13 +1104,13 @@ export default function ProfileScreen() {
                                 backgroundColor: colors.inputBg,
                                 borderColor: colors.border,
                                 borderWidth: 1,
-                                paddingVertical: 12,
-                                borderRadius: 4,
+                                paddingVertical: 13,
+                                borderRadius: 999,
                                 alignItems: 'center',
                             }}
                             onPress={() => setModalLogoutVisivel(false)}
                         >
-                            <Text style={{ fontFamily: 'SpaceGrotesk_600SemiBold', fontSize: 12, color: colors.textDark, textTransform: 'uppercase' }}>
+                            <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 13.5, color: colors.textDark }}>
                                 Cancelar
                             </Text>
                         </TouchableOpacity>

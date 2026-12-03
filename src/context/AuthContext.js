@@ -8,6 +8,7 @@ import {
 } from 'firebase/auth';
 import {
     doc,
+    getDoc,
     setDoc,
     updateDoc,
     onSnapshot,
@@ -138,7 +139,7 @@ export function AuthProvider({ children }) {
     };
 
     // 1. REGISTAR NOVO UTILIZADOR
-    const signup = async (nome, email, password, codigoConvite = '') => {
+    const signup = async (nome, email, password, codigoConvite = '', modoInicial = 'familiar') => {
         try {
             setLoading(true);
 
@@ -179,7 +180,8 @@ export function AuthProvider({ children }) {
                 };
 
                 await updateDoc(doc(db, 'familias', targetFamilyId), {
-                    membros: arrayUnion(novoMembro)
+                    membros: arrayUnion(novoMembro),
+                    modo: 'familiar'
                 }).catch(e => console.error("Erro ao adicionar membro:", e));
 
                 await setDoc(doc(db, 'users', newUid), {
@@ -192,10 +194,12 @@ export function AuthProvider({ children }) {
             } else {
                 const finalFamilyId = `fam_${newUid.slice(0, 8)}`;
                 const novoCodigoConvite = gerarCodigo();
+                const usarIndividual = modoInicial === 'individual';
 
                 await setDoc(doc(db, 'familias', finalFamilyId), {
                     id: finalFamilyId,
-                    nome: `Família de ${nomeFormatado}`,
+                    nome: usarIndividual ? nomeFormatado : `Família de ${nomeFormatado}`,
+                    modo: usarIndividual ? 'individual' : 'familiar',
                     codigoConvite: novoCodigoConvite,
                     criadoPor: newUid,
                     membros: [
@@ -307,7 +311,8 @@ export function AuthProvider({ children }) {
             };
 
             await updateDoc(doc(db, 'familias', targetFamId), {
-                membros: arrayUnion(novoMembro)
+                membros: arrayUnion(novoMembro),
+                modo: 'familiar'
             });
 
             await updateDoc(doc(db, 'users', user.uid), {
@@ -427,6 +432,110 @@ export function AuthProvider({ children }) {
         }
     };
 
+    // 8.1 SAIR DA FAMÍLIA E USAR MODO INDIVIDUAL
+    const leaveFamily = async () => {
+        if (!user || !familyData) return false;
+        try {
+            setLoading(true);
+            const soloFamId = `fam_${user.uid.slice(0, 8)}`;
+            const nomeUser = userProfile?.nome || user.displayName || user.email?.split('@')[0] || 'Utilizador';
+            const fotoUser = userProfile?.fotoUrl || currentMember?.fotoUrl || '';
+            const rendaUser = currentMember?.renda || 0;
+
+            const estaNoutraFamilia = familyData.id !== soloFamId;
+            const temOutrosMembros = (familyData.membros || []).some(m => m.uid !== user.uid);
+
+            if (estaNoutraFamilia || temOutrosMembros) {
+                let membrosRestantes = (familyData.membros || []).filter(m => m.uid !== user.uid);
+                if (membrosRestantes.length > 0 && !membrosRestantes.some(m => m.role === 'admin')) {
+                    membrosRestantes = membrosRestantes.map((m, idx) =>
+                        idx === 0 ? { ...m, role: 'admin' } : m
+                    );
+                }
+
+                await updateDoc(doc(db, 'familias', familyData.id), {
+                    membros: membrosRestantes
+                });
+
+                const soloRef = doc(db, 'familias', soloFamId);
+                const soloSnap = await getDoc(soloRef);
+
+                if (soloSnap.exists()) {
+                    const soloData = soloSnap.data();
+                    const membrosSolo = (soloData.membros || []).filter(m => m.uid !== user.uid);
+                    membrosSolo.push({
+                        uid: user.uid,
+                        nome: nomeUser,
+                        email: user.email || '',
+                        renda: rendaUser,
+                        role: 'admin',
+                        fotoUrl: fotoUser
+                    });
+                    await updateDoc(soloRef, {
+                        modo: 'individual',
+                        membros: membrosSolo
+                    });
+                } else {
+                    await setDoc(soloRef, {
+                        id: soloFamId,
+                        nome: nomeUser,
+                        modo: 'individual',
+                        codigoConvite: gerarCodigo(),
+                        criadoPor: user.uid,
+                        membros: [
+                            {
+                                uid: user.uid,
+                                nome: nomeUser,
+                                email: user.email || '',
+                                renda: rendaUser,
+                                role: 'admin',
+                                fotoUrl: fotoUser
+                            }
+                        ],
+                        despesasFixas: [],
+                        limitesCategorias: {}
+                    });
+                }
+
+                await updateDoc(doc(db, 'users', user.uid), {
+                    familyId: soloFamId
+                });
+            } else {
+                const dadosAtualizar = { modo: 'individual' };
+                if (!familyData.nome || familyData.nome.startsWith('Família de ')) {
+                    dadosAtualizar.nome = nomeUser;
+                }
+                await updateDoc(doc(db, 'familias', familyData.id), dadosAtualizar);
+            }
+
+            setLoading(false);
+            return true;
+        } catch (error) {
+            setLoading(false);
+            console.error("Erro ao sair da família:", error);
+            Alert.alert("Erro", "Não foi possível ativar o modo individual.");
+            return false;
+        }
+    };
+
+    // 8.2 ATIVAR MODO FAMÍLIA (PARA PARTILHAR E CONVIDAR MEMBROS)
+    const switchToFamilyMode = async () => {
+        if (!user || !familyData) return false;
+        try {
+            const nomeUser = userProfile?.nome || user.displayName || 'Utilizador';
+            const dadosAtualizar = { modo: 'familiar' };
+            if (!familyData.nome || familyData.nome === nomeUser) {
+                dadosAtualizar.nome = `Família de ${nomeUser}`;
+            }
+            await updateDoc(doc(db, 'familias', familyData.id), dadosAtualizar);
+            return true;
+        } catch (error) {
+            console.error("Erro ao ativar modo família:", error);
+            Alert.alert("Erro", "Não foi possível ativar o modo família.");
+            return false;
+        }
+    };
+
     // 9. ATUALIZAR PERFIL DO UTILIZADOR (NOME E FOTO)
     const updateUserProfile = async ({ nome, fotoUrl }) => {
         if (!user) return false;
@@ -473,6 +582,7 @@ export function AuthProvider({ children }) {
 
     const currentMember = familyData?.membros?.find(m => m.uid === user?.uid);
     const isAdmin = currentMember?.role === 'admin';
+    const isIndividualMode = familyData?.modo === 'individual';
 
     return (
         <AuthContext.Provider value={{
@@ -481,6 +591,7 @@ export function AuthProvider({ children }) {
             familyData,
             loading,
             isAdmin,
+            isIndividualMode,
             currentMember,
             signup,
             login,
@@ -491,6 +602,8 @@ export function AuthProvider({ children }) {
             promoteToAdmin,
             demoteFromAdmin,
             removeMember,
+            leaveFamily,
+            switchToFamilyMode,
             updateUserProfile,
         }}>
             {children}
