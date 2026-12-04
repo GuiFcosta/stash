@@ -89,24 +89,13 @@ export default function AuthScreen() {
         }
     };
 
-    return (
-        <View
-            style={[
-                styles.container,
-                {
-                    backgroundColor: colors.background,
-                    paddingTop: Math.max(insets.top, 16),
-                    paddingBottom: Math.max(insets.bottom, 16),
-                }
-            ]}
+    const content = (
+        <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : Platform.OS === 'android' ? 'height' : undefined}
+            style={{ flex: 1 }}
+            keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 10}
         >
-            <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
-                <KeyboardAvoidingView
-                    behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-                    style={{ flex: 1 }}
-                    keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 10}
-                >
-                    <ScrollView
+            <ScrollView
                         contentContainerStyle={[
                             styles.scrollContent,
                             tecladoVisivel && styles.scrollContentTeclado
@@ -344,9 +333,28 @@ export default function AuthScreen() {
                                 </TouchableOpacity>
                             </View>
                         )}
-                    </ScrollView>
-                </KeyboardAvoidingView>
-            </TouchableWithoutFeedback>
+            </ScrollView>
+        </KeyboardAvoidingView>
+    );
+
+    return (
+        <View
+            style={[
+                styles.container,
+                {
+                    backgroundColor: colors.background,
+                    paddingTop: Math.max(insets.top, 16),
+                    paddingBottom: Math.max(insets.bottom, 16),
+                }
+            ]}
+        >
+            {Platform.OS === 'web' ? (
+                content
+            ) : (
+                <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+                    {content}
+                </TouchableWithoutFeedback>
+            )}
         </View>
     );
 }
