@@ -1,0 +1,20 @@
+services:
+  stash-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: stash-api
+    restart: unless-stopped
+    ports:
+      - "5080:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash}
+      - FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID}
+      - FIREBASE_SERVICE_ACCOUNT_JSON=${FIREBASE_SERVICE_ACCOUNT_JSON:-}
+      - GOOGLE_APPLICATION_CREDENTIALS=${GOOGLE_APPLICATION_CREDENTIALS:-}
+      - RateLimiting__PermitsPerMinute=${RATE_LIMIT_PER_MINUTE:-20}
+    # Opcional: caso prefiras montar o ficheiro JSON do Service Account em vez de usar FIREBASE_SERVICE_ACCOUNT_JSON:
+    # volumes:
+    #   - ./secrets/firebase-service-account.json:/run/secrets/firebase-sa.json:ro

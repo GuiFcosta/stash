@@ -52,3 +52,11 @@ ui-debug.log*
 *service-account*.json
 google-services.json
 GoogleService-Info.plist
+
+# .NET Backend
+[Bb]in/
+[Oo]bj/
+.vs/
+*.user
+appsettings.Development.json
+appsettings.Local.json

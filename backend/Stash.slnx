@@ -1,0 +1,5 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Stash.Api/Stash.Api.csproj" />
+  </Folder>
+</Solution>
