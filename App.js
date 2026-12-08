@@ -24,8 +24,8 @@ import { ToastProvider } from './src/context/ToastContext';
 
 // Importar os ecrãs
 import HomeScreen from './src/screens/HomeScreen';
-import SummaryScreen from './src/screens/SummaryScreen';
 import GoalsScreen from './src/screens/GoalsScreen';
+import ChatScreen from './src/screens/ChatScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
 import AuthScreen from './src/screens/AuthScreen';
 import ReportsScreen from './src/screens/ReportsScreen';
@@ -34,8 +34,7 @@ import './src/services/NotificationService'; // Inicializa handlers de notifica�
 const Tab = createBottomTabNavigator();
 
 function MainTabs() {
-  const { colors } = useTheme();
-  const { isIndividualMode } = useAuth();
+  const { colors, isDarkMode } = useTheme();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 16 : 10);
 
@@ -74,13 +73,45 @@ function MainTabs() {
             paddingTop: 8,
           },
           tabBarIcon: ({ focused, color }) => {
+            if (route.name === 'Assistente') {
+              return (
+                <View
+                  style={{
+                    minWidth: 48,
+                    height: 30,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    paddingHorizontal: 13,
+                    borderRadius: 999,
+                    backgroundColor: focused
+                      ? '#10B981'
+                      : isDarkMode
+                        ? '#1F2937'
+                        : '#111827',
+                    borderWidth: !focused && isDarkMode ? 1 : 0,
+                    borderColor: '#065F46',
+                    shadowColor: '#10B981',
+                    shadowOffset: { width: 0, height: 2 },
+                    shadowOpacity: focused ? 0.35 : 0.12,
+                    shadowRadius: 6,
+                    elevation: 3,
+                  }}
+                >
+                  <Ionicons
+                    name={focused ? 'sparkles' : 'mic-outline'}
+                    size={18}
+                    color={focused ? '#FFFFFF' : isDarkMode ? '#34D399' : '#FFFFFF'}
+                    style={{ width: 20, textAlign: 'center', lineHeight: 20 }}
+                  />
+                </View>
+              );
+            }
+
             let iconName;
             if (route.name === 'Início') {
               iconName = focused ? 'home' : 'home-outline';
             } else if (route.name === 'Objetivos') {
               iconName = focused ? 'flag' : 'flag-outline';
-            } else if (route.name === 'Por Pessoa') {
-              iconName = focused ? 'people' : 'people-outline';
             } else if (route.name === 'Relatórios') {
               iconName = focused ? 'stats-chart' : 'stats-chart-outline';
             } else if (route.name === 'Perfil' || route.name === 'Meu Perfil') {
@@ -111,7 +142,7 @@ function MainTabs() {
       >
         <Tab.Screen name="Início" component={HomeScreen} />
         <Tab.Screen name="Objetivos" component={GoalsScreen} />
-        {!isIndividualMode && <Tab.Screen name="Por Pessoa" component={SummaryScreen} />}
+        <Tab.Screen name="Assistente" component={ChatScreen} />
         <Tab.Screen name="Relatórios" component={ReportsScreen} />
         <Tab.Screen name="Perfil" component={ProfileScreen} options={{ tabBarLabel: 'Perfil' }} />
       </Tab.Navigator>

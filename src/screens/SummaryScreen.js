@@ -22,7 +22,7 @@ import {
 } from '../utils/Calculations';
 import { formatarMoeda } from '../utils/Formatters';
 
-export default function SummaryScreen() {
+export default function SummaryScreen({ embedded = false }) {
     const { colors } = useTheme();
     const { chaveMesSelecionado } = useMonth();
     const { familyData } = useAuth();
@@ -102,25 +102,7 @@ export default function SummaryScreen() {
     const pctGastaCasal = rendaTotalCasal > 0 ? Math.min((totalGastoCasal / rendaTotalCasal) * 100, 100) : 0;
     const despesasFixasPagasNoMes = despesasFixas.filter(d => despesaFixaFoiPagaNoMes(d, chaveMesSelecionado));
 
-    return (
-        <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-            <View style={[
-                styles.header,
-                {
-                    backgroundColor: colors.cardBg,
-                    borderBottomColor: colors.border,
-                    paddingTop: Math.max(insets.top + 6, 14),
-                }
-            ]}>
-                <View>
-                    <Text style={[styles.headerOverline, { color: colors.textLight }]}>DIVISÃO FAMILIAR</Text>
-                    <Text style={[styles.headerTitle, { color: colors.textDark }]}>Resumo por Pessoa</Text>
-                </View>
-                <View style={[styles.mesBadge, { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
-                    <Text style={[styles.mesBadgeText, { color: colors.textDark }]}>{chaveMesSelecionado}</Text>
-                </View>
-            </View>
-
+    const conteudo = (
             <ScrollView
                 style={styles.content}
                 showsVerticalScrollIndicator={false}
@@ -321,6 +303,31 @@ export default function SummaryScreen() {
                     </View>
                 )}
             </ScrollView>
+    );
+
+    if (embedded) {
+        return <View style={[styles.container, { backgroundColor: colors.background }]}>{conteudo}</View>;
+    }
+
+    return (
+        <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+            <View style={[
+                styles.header,
+                {
+                    backgroundColor: colors.cardBg,
+                    borderBottomColor: colors.border,
+                    paddingTop: Math.max(insets.top + 6, 14),
+                }
+            ]}>
+                <View>
+                    <Text style={[styles.headerOverline, { color: colors.textLight }]}>DIVISÃO FAMILIAR</Text>
+                    <Text style={[styles.headerTitle, { color: colors.textDark }]}>Resumo por Pessoa</Text>
+                </View>
+                <View style={[styles.mesBadge, { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
+                    <Text style={[styles.mesBadgeText, { color: colors.textDark }]}>{chaveMesSelecionado}</Text>
+                </View>
+            </View>
+            {conteudo}
         </SafeAreaView>
     );
 }

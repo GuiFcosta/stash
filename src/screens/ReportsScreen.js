@@ -1,12 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, Dimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { collection, query, where, getDocs } from 'firebase/firestore';
 import { db } from '../services/Firebase';
 import { useAuth } from '../context/AuthContext';
+import { useMonth } from '../context/MonthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
+import SummaryScreen from './SummaryScreen';
 import { styles } from './styles/ReportsScreenStyles';
 import Svg, { Path, Circle, Line } from 'react-native-svg';
 import * as Print from 'expo-print';
@@ -17,19 +21,29 @@ import { calcularGastoTotal, calcularTotalFixasPagas } from '../utils/Calculatio
 const { width } = Dimensions.get('window');
 
 export default function ReportsScreen() {
-    const { colors } = useTheme();
+    const { colors, isDarkMode } = useTheme();
     const insets = useSafeAreaInsets();
     const toast = useToast();
-    const { familyData } = useAuth();
+    const { familyData, isIndividualMode } = useAuth();
+    const { chaveMesSelecionado } = useMonth();
     
     const [carregando, setCarregando] = useState(true);
     const [dadosMensais, setDadosMensais] = useState([]);
+    const [vistaAtiva, setVistaAtiva] = useState('anual');
 
     const mesesLabels = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 
     useEffect(() => {
-        carregarDados();
-    }, [familyData]);
+        if (isIndividualMode && vistaAtiva !== 'anual') {
+            setVistaAtiva('anual');
+        }
+    }, [isIndividualMode, vistaAtiva]);
+
+    useFocusEffect(
+        useCallback(() => {
+            carregarDados();
+        }, [familyData])
+    );
 
     const carregarDados = async () => {
         if (!familyData?.id) return;
@@ -174,21 +188,15 @@ export default function ReportsScreen() {
         }
     };
 
-    if (carregando) {
-        return (
-            <View style={[styles.container, { backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center' }]}>
-                <ActivityIndicator size="large" color={colors.primaryLight} />
-            </View>
-        );
-    }
+    const mostrarPorPessoa = !isIndividualMode && vistaAtiva === 'pessoas';
 
     // Gráfico de linha (Saldo ao longo dos meses ativos)
     const chartHeight = 170;
     const chartWidth = width - 68;
     
     // Obter máximo e mínimo para escalar o gráfico corretamente
-    const maxSaldo = Math.max(...dadosMensais.map(d => d.saldo), 100);
-    const minSaldo = Math.min(...dadosMensais.map(d => d.saldo), 0);
+    const maxSaldo = dadosMensais.length > 0 ? Math.max(...dadosMensais.map(d => d.saldo), 100) : 100;
+    const minSaldo = dadosMensais.length > 0 ? Math.min(...dadosMensais.map(d => d.saldo), 0) : 0;
     const range = maxSaldo - minSaldo || 1;
     const divisorX = Math.max(dadosMensais.length - 1, 1);
 
@@ -212,14 +220,99 @@ export default function ReportsScreen() {
                 }
             ]}>
                 <View>
-                    <Text style={[styles.headerOverline, { color: colors.textLight }]}>ANÁLISE ANUAL</Text>
-                    <Text style={[styles.headerTitle, { color: colors.textDark }]}>Relatórios & Exportação</Text>
+                    <Text style={[styles.headerOverline, { color: colors.textLight }]}>
+                        {mostrarPorPessoa ? 'DIVISÃO FAMILIAR' : 'ANÁLISE ANUAL'}
+                    </Text>
+                    <Text style={[styles.headerTitle, { color: colors.textDark }]}>
+                        {mostrarPorPessoa ? 'Resumo por Pessoa' : 'Relatórios & Exportação'}
+                    </Text>
                 </View>
                 <View style={[styles.anoBadge, { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
-                    <Text style={[styles.anoBadgeText, { color: colors.textDark }]}>{new Date().getFullYear()}</Text>
+                    <Text style={[styles.anoBadgeText, { color: colors.textDark }]}>
+                        {mostrarPorPessoa ? chaveMesSelecionado : new Date().getFullYear()}
+                    </Text>
                 </View>
             </View>
 
+            {!isIndividualMode && (
+                <View style={styles.segmentedWrapper}>
+                    <View style={[styles.segmentedContainer, { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
+                        <TouchableOpacity
+                            style={[
+                                styles.segmentedTab,
+                                vistaAtiva === 'anual' && {
+                                    backgroundColor: colors.cardBg,
+                                    shadowColor: '#0F172A',
+                                    shadowOffset: { width: 0, height: 1 },
+                                    shadowOpacity: isDarkMode ? 0.25 : 0.06,
+                                    shadowRadius: 4,
+                                    elevation: 2,
+                                }
+                            ]}
+                            activeOpacity={0.85}
+                            onPress={() => {
+                                if (vistaAtiva !== 'anual') {
+                                    Haptics.selectionAsync().catch(() => {});
+                                    setVistaAtiva('anual');
+                                }
+                            }}
+                        >
+                            <Ionicons
+                                name="stats-chart-outline"
+                                size={15}
+                                color={vistaAtiva === 'anual' ? colors.primaryLight : colors.textLight}
+                            />
+                            <Text style={[
+                                styles.segmentedTabText,
+                                { color: vistaAtiva === 'anual' ? colors.textDark : colors.textLight }
+                            ]}>
+                                Visão Anual
+                            </Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            style={[
+                                styles.segmentedTab,
+                                vistaAtiva === 'pessoas' && {
+                                    backgroundColor: colors.cardBg,
+                                    shadowColor: '#0F172A',
+                                    shadowOffset: { width: 0, height: 1 },
+                                    shadowOpacity: isDarkMode ? 0.25 : 0.06,
+                                    shadowRadius: 4,
+                                    elevation: 2,
+                                }
+                            ]}
+                            activeOpacity={0.85}
+                            onPress={() => {
+                                if (vistaAtiva !== 'pessoas') {
+                                    Haptics.selectionAsync().catch(() => {});
+                                    setVistaAtiva('pessoas');
+                                }
+                            }}
+                        >
+                            <Ionicons
+                                name="people-outline"
+                                size={16}
+                                color={vistaAtiva === 'pessoas' ? colors.primaryLight : colors.textLight}
+                            />
+                            <Text style={[
+                                styles.segmentedTabText,
+                                { color: vistaAtiva === 'pessoas' ? colors.textDark : colors.textLight }
+                            ]}>
+                                Por Pessoa
+                            </Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            )}
+
+            {mostrarPorPessoa ? (
+                <SummaryScreen embedded />
+            ) : carregando ? (
+                <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+                    <ActivityIndicator size="large" color={colors.primaryLight} />
+                </View>
+            ) : (
             <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
                 
                 {/* GRÁFICO DE TENDÊNCIA SWISS GRID */}
@@ -330,6 +423,7 @@ export default function ReportsScreen() {
                 ))}
                 
             </ScrollView>
+            )}
         </SafeAreaView>
     );
 }

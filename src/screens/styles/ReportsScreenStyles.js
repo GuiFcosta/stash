@@ -30,6 +30,30 @@ export const styles = StyleSheet.create({
         fontFamily: 'Inter_600SemiBold',
         fontVariant: ['tabular-nums'],
     },
+    segmentedWrapper: {
+        paddingHorizontal: 16,
+        paddingTop: 12,
+        paddingBottom: 4,
+    },
+    segmentedContainer: {
+        flexDirection: 'row',
+        padding: 4,
+        borderRadius: 14,
+        borderWidth: 1,
+    },
+    segmentedTab: {
+        flex: 1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 9,
+        borderRadius: 10,
+        gap: 6,
+    },
+    segmentedTabText: {
+        fontSize: 12.5,
+        fontFamily: 'Inter_600SemiBold',
+    },
     scrollContent: { padding: 16, paddingBottom: 40 },
     chartCard: {
         padding: 18,
